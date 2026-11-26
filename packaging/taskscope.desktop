@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=TaskScope
+GenericName=Gerenciador de Tarefas
+Comment=Gerencie processos, desempenho, inicialização, usuários e serviços
+Exec=taskscope
+Icon=taskscope
+Terminal=false
+Categories=System;Monitor;
+Keywords=processos;tarefas;task;manager;monitor;cpu;memória;
+StartupWMClass=taskscope

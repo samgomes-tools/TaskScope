@@ -1,0 +1,561 @@
+"""Janela principal do TaskScope."""
+from __future__ import annotations
+
+import time
+
+from PySide6.QtCore import QMetaObject, QObject, QSettings, Qt, QThread, QTimer, Signal, Slot
+from PySide6.QtGui import QKeySequence, QShortcut
+from PySide6.QtWidgets import (QApplication, QProgressBar, QGridLayout, QButtonGroup, QCheckBox, QComboBox, QFormLayout, QFrame, QHBoxLayout,
+                               QLabel, QLineEdit, QMainWindow, QPushButton, QStackedWidget,
+                               QStatusBar, QVBoxLayout, QWidget)
+
+from .. import __version__
+from ..core.collector import Sampler
+from ..core.util import RootShell, fmt_bits, fmt_pct
+from . import icons
+from . import theme as T
+from .common import WarnBand, page, button
+from .kit import btn, repolish
+from .dialogs import AffinityDialog, ProcessProperties, RunTaskDialog
+from .tab_others import DetailsTab, ServicesTab, StartupTab, UsersTab
+from .tab_performance import PerformanceTab
+from .tab_processes import ProcessesTab
+
+SPEEDS = [("Alta (0,5 s)", 0.5), ("Normal (1 s)", 1.0), ("Baixa (4 s)", 4.0), ("Pausada", 0.0)]
+PAGES = [("processes", "Processos"), ("performance", "Desempenho"),
+         ("startup", "Inicialização"), ("users", "Usuários"), ("details", "Detalhes"),
+         ("services", "Serviços")]
+
+
+class Settings:
+    def __init__(self):
+        s = QSettings()
+        self.speed = float(s.value("speed", 1.0))
+        self.start_page = int(s.value("start_page", 0))
+        self.always_on_top = s.value("always_on_top", "false") == "true"
+        self.confirm_end = s.value("confirm_end", "true") == "true"
+        self.show_kernel = s.value("show_kernel", "true") == "true"
+        self.show_system_users = s.value("show_system_users", "false") == "true"
+        self.gpu_per_process = s.value("gpu_per_process", "true") == "true"
+        self.net_per_process = s.value("net_per_process", "true") == "true"
+        self.list_pt = float(s.value("list_pt", 11.0))
+
+    def save(self):
+        s = QSettings()
+        for k in ("speed", "start_page", "list_pt"):
+            s.setValue(k, getattr(self, k))
+        for k in ("always_on_top", "confirm_end", "show_kernel", "show_system_users",
+                  "gpu_per_process", "net_per_process"):
+            s.setValue(k, "true" if getattr(self, k) else "false")
+
+
+class Worker(QObject):
+    snapshot = Signal(object)
+
+    def __init__(self, sampler: Sampler):
+        super().__init__()
+        self.sampler = sampler
+        self.timer = None
+        self.interval = 1.0
+
+    @Slot()
+    def start(self):
+        self.timer = QTimer()
+        self.timer.timeout.connect(self.tick)
+        self.tick()
+        self.set_interval(self.interval)
+
+    @Slot(float)
+    def set_interval(self, sec: float):
+        self.interval = sec
+        if self.timer is None:
+            return
+        if sec <= 0:
+            self.timer.stop()
+        else:
+            self.timer.start(int(sec * 1000))
+
+    @Slot()
+    def stop(self):
+        if self.timer is not None:
+            self.timer.stop()
+            self.timer.deleteLater()
+            self.timer = None
+
+    @Slot()
+    def tick(self):
+        try:
+            self.snapshot.emit(self.sampler.sample())
+        except Exception as e:      # nunca derruba a coleta
+            import traceback
+            traceback.print_exc()
+
+
+class SettingsTab(QWidget):
+    def __init__(self, win):
+        super().__init__()
+        self.win = win
+        st = win.settings
+        _head, lay = page(self, "Configurações")
+        sec = QLabel("ATUALIZAÇÃO E EXIBIÇÃO")
+        sec.setObjectName("SectionLabel")
+        lay.addWidget(sec)
+        card = QFrame()
+        card.setObjectName("Card")
+        f = QFormLayout(card)
+        f.setContentsMargins(18, 16, 18, 16)
+        f.setVerticalSpacing(12)
+        f.setLabelAlignment(Qt.AlignRight)
+        self.speed = QComboBox()
+        for label, v in SPEEDS:
+            self.speed.addItem(label, v)
+        self.speed.setCurrentIndex(next((i for i, (_l, v) in enumerate(SPEEDS) if v == st.speed), 1))
+        self.speed.currentIndexChanged.connect(lambda i: win.set_speed(SPEEDS[i][1]))
+        f.addRow("Velocidade de atualização em tempo real:", self.speed)
+        self.page = QComboBox()
+        for _k, label in PAGES:
+            self.page.addItem(label)
+        self.page.setCurrentIndex(st.start_page)
+        self.page.currentIndexChanged.connect(lambda i: self._set("start_page", i))
+        f.addRow("Página inicial padrão:", self.page)
+        self.font_size = QComboBox()
+        sizes = [("Pequena (10 pt)", 10.0), ("Média (11 pt)", 11.0), ("Grande (12 pt)", 12.0),
+                 ("Muito grande (13 pt)", 13.0)]
+        for label, v in sizes:
+            self.font_size.addItem(label, v)
+        self.font_size.setCurrentIndex(next((i for i, (_l, v) in enumerate(sizes) if v == st.list_pt), 1))
+        self.font_size.currentIndexChanged.connect(lambda i: win.set_list_font(sizes[i][1]))
+        f.addRow("Tamanho da fonte das listas:", self.font_size)
+
+        def chk(text, attr, cb=None):
+            c = QCheckBox(text)
+            c.setChecked(getattr(st, attr))
+            c.toggled.connect(lambda on: (self._set(attr, on), cb(on) if cb else None))
+            f.addRow("", c)
+        chk("Sempre visível (acima das outras janelas)", "always_on_top", win.set_on_top)
+        chk("Pedir confirmação antes de finalizar processos", "confirm_end")
+        chk("Mostrar threads do kernel", "show_kernel", lambda on: setattr(win.sampler, "show_kernel", on))
+        chk("Mostrar contas de sistema na aba Usuários", "show_system_users")
+        chk("Medir uso de GPU por processo", "gpu_per_process",
+            lambda on: setattr(win.sampler, "gpu_per_process", on))
+        chk("Medir uso de rede por processo (conexões TCP)", "net_per_process",
+            lambda on: setattr(win.sampler, "net_per_process", on))
+        lay.addWidget(card)
+        sec2 = QLabel("SOBRE")
+        sec2.setObjectName("SectionLabel")
+        lay.addSpacing(6)
+        lay.addWidget(sec2)
+        about = QFrame()
+        about.setObjectName("Card")
+        al = QVBoxLayout(about)
+        al.setContentsMargins(18, 14, 18, 14)
+        al.addWidget(QLabel(f"<b style='color:#fff;font-size:12pt'>TaskScope {__version__}</b>"))
+        al.addWidget(QLabel("Gerenciador de tarefas para Linux — por Samuel Gomes"))
+        hint = QLabel("Dica: para abrir com Ctrl+Shift+Esc, crie um atalho global nas configurações "
+                      "do seu ambiente (no KDE: Configurações do sistema → Atalhos → Adicionar comando) "
+                      "apontando para o AppImage.")
+        hint.setWordWrap(True)
+        hint.setProperty("kind", "dim")
+        al.addWidget(hint)
+        lay.addWidget(about)
+        lay.addStretch(1)
+
+    def _set(self, attr, value):
+        setattr(self.win.settings, attr, value)
+        self.win.settings.save()
+
+
+class MainWindow(QMainWindow):
+    request_tick = Signal()
+    interval_changed = Signal(float)
+
+    def __init__(self):
+        super().__init__()
+        self.setWindowTitle("TaskScope — Gerenciador de Tarefas")
+        self.setWindowIcon(icons.app_icon())
+        self.settings = Settings()
+        self.sampler = Sampler()
+        self.sampler.show_kernel = self.settings.show_kernel
+        self.sampler.gpu_per_process = self.settings.gpu_per_process
+        self.sampler.net_per_process = self.settings.net_per_process
+        self.last = None
+        self._svc_t = 0.0
+
+        central = QWidget()
+        self.setCentralWidget(central)
+        root = QVBoxLayout(central)
+        root.setContentsMargins(0, 0, 0, 0)
+        root.setSpacing(0)
+        root.addWidget(self._topbar())
+        self.pause_band = WarnBand()
+        root.addWidget(self.pause_band)
+        body = QHBoxLayout()
+        body.setSpacing(0)
+        root.addLayout(body, 1)
+        self.sidebar = QFrame()
+        self.sidebar.setObjectName("SideBar")
+        self.sidebar.setFixedWidth(205)
+        sl = QVBoxLayout(self.sidebar)
+        sl.setContentsMargins(0, 10, 0, 8)
+        sl.setSpacing(0)
+        body.addWidget(self.sidebar)
+        self.stack = QStackedWidget()
+        body.addWidget(self.stack, 1)
+
+        self.processes = ProcessesTab(self)
+        self.performance = PerformanceTab(self)
+        self.startup = StartupTab(self)
+        self.users = UsersTab(self)
+        self.details = DetailsTab(self)
+        self.services = ServicesTab(self)
+        self.settings_tab = SettingsTab(self)
+        self.pages = [self.processes, self.performance, self.startup, self.users,
+                      self.details, self.services, self.settings_tab]
+        self.nav = QButtonGroup(self)
+        self.nav_buttons = []
+        for i, (ic, label) in enumerate(PAGES):
+            b = QPushButton("   " + label)
+            b.setIcon(icons.icon(ic, "#dcdedf", 20))
+            b.setCheckable(True)
+            b.setCursor(Qt.PointingHandCursor)
+            b.setToolTip(f"{label} (Ctrl+{i + 1})")
+            self.nav.addButton(b, i)
+            sl.addWidget(b)
+            self.stack.addWidget(self.pages[i])
+            self.nav_buttons.append(b)
+        sl.addStretch(1)
+        sl.addWidget(self._nav_stats())
+        self.nav.addButton(self.settings_btn, len(PAGES))
+        self.stack.addWidget(self.settings_tab)
+        self.nav.idClicked.connect(self.show_page)
+
+
+        # Coleta em segundo plano
+        self.thread = QThread(self)
+        self.worker = Worker(self.sampler)
+        self.worker.interval = self.settings.speed
+        self.worker.moveToThread(self.thread)
+        self.thread.started.connect(self.worker.start)
+        self.worker.snapshot.connect(self.on_snapshot)
+        self.request_tick.connect(self.worker.tick)
+        self.interval_changed.connect(self.worker.set_interval)
+        self.thread.start()
+        self.performance.set_span(60 * (self.settings.speed or 1))
+
+        self._shortcuts()
+        QTimer.singleShot(1500, self.check_diagnostics)
+        s = QSettings()
+        geo = s.value("geometry")
+        if geo is not None:
+            self.restoreGeometry(geo)
+        else:
+            self.resize(1280, 800)
+        self.show_page(min(self.settings.start_page, len(PAGES) - 1))
+        if self.settings.always_on_top:
+            self.set_on_top(True)
+        self.paused = self.settings.speed == 0
+        self._update_pill()
+
+    # ---------------------------------------------------------------- UI
+    def _topbar(self) -> QWidget:
+        bar = QFrame()
+        bar.setObjectName("Header")
+        bar.setFixedHeight(58)
+        lay = QHBoxLayout(bar)
+        lay.setContentsMargins(16, 0, 14, 0)
+        lay.setSpacing(10)
+        logo = QLabel()
+        logo.setPixmap(icons.app_icon().pixmap(34, 34))
+        lay.addWidget(logo)
+        t = QLabel("TASKSCOPE")
+        t.setObjectName("AppName")
+        lay.addWidget(t)
+        lay.addSpacing(24)
+        self.search = QLineEdit()
+        self.search.setObjectName("Search")
+        self.search.setPlaceholderText("Pesquisar nome, PID ou usuário")
+        self.search.addAction(icons.icon("search", T.TEXT_DIM, 16), QLineEdit.LeadingPosition)
+        self.search.setClearButtonEnabled(True)
+        self.search.textChanged.connect(self._search)
+        self.search.setMaximumWidth(560)
+        lay.addStretch(1)
+        lay.addWidget(self.search, 2)
+        lay.addStretch(1)
+        self.admin_pill = btn("🛡 ADMINISTRADOR", "pill", tip="Privilégios de administrador ativos nesta sessão")
+        self.admin_pill.setProperty("state", "warn")
+        self.admin_pill.hide()
+        lay.addWidget(self.admin_pill)
+        self.diag_btn = QPushButton("  Diagnóstico")
+        self.diag_btn.setObjectName("DiagBtn")
+        self.diag_btn.setIcon(icons.icon("info", "#c7d5e0", 18))
+        self.diag_btn.setCursor(Qt.PointingHandCursor)
+        self.diag_btn.setToolTip("Verificar dependências, sensores e o que falta no sistema")
+        self.diag_btn.clicked.connect(self.open_diagnostics)
+        lay.addWidget(self.diag_btn)
+        self.settings_btn = QPushButton("  Configurações")
+        self.settings_btn.setObjectName("SettingsBtn")
+        self.settings_btn.setIcon(icons.icon("settings", "#c7d5e0", 18))
+        self.settings_btn.setCheckable(True)
+        self.settings_btn.setCursor(Qt.PointingHandCursor)
+        self.settings_btn.setToolTip(f"Configurações (Ctrl+{len(PAGES) + 1})")
+        lay.addWidget(self.settings_btn)
+        self.paused = False
+        return bar
+
+    def _nav_stats(self) -> QWidget:
+        """Resumo ao vivo (CPU, memória, disco, rede e GPU) no rodapé da barra lateral."""
+        box = QFrame()
+        box.setObjectName("NavStats")
+        lay = QVBoxLayout(box)
+        lay.setContentsMargins(18, 10, 16, 10)
+        lay.setSpacing(7)
+        self.nav_rows = {}
+        for key, name, dev in (("cpu", "CPU", "cpu"), ("mem", "MEMÓRIA", "mem"), ("disk", "DISCO", "disk"),
+                               ("net", "REDE", "net"), ("gpu", "GPU", "gpu")):
+            row = QWidget()
+            row.setCursor(Qt.PointingHandCursor)
+            row.setToolTip(f"Abrir {name.capitalize()} em Desempenho")
+            rl = QGridLayout(row)
+            rl.setContentsMargins(0, 0, 0, 0)
+            rl.setHorizontalSpacing(6)
+            rl.setVerticalSpacing(3)
+            nl = QLabel(name)
+            nl.setObjectName("NavStatName")
+            vl = QLabel("—")
+            vl.setObjectName("NavStatValue")
+            vl.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+            bar = QProgressBar()
+            bar.setObjectName("UsageBar")
+            bar.setRange(0, 1000)
+            bar.setTextVisible(False)
+            rl.addWidget(nl, 0, 0)
+            rl.addWidget(vl, 0, 1)
+            rl.addWidget(bar, 1, 0, 1, 2)
+            row.mousePressEvent = lambda _e, d=dev: self.open_device(d)
+            row.setVisible(key != "gpu")
+            lay.addWidget(row)
+            self.nav_rows[key] = (row, bar, vl)
+        self.nav_foot = QLabel("")
+        self.nav_foot.setObjectName("NavStatFoot")
+        lay.addWidget(self.nav_foot)
+        return box
+
+    def _set_stat(self, key: str, pct: float, text: str) -> None:
+        row, bar, vl = self.nav_rows[key]
+        row.setVisible(True)
+        bar.setValue(int(max(0.0, min(100.0, pct or 0)) * 10))
+        level = "high" if (pct or 0) >= 90 else ""
+        if bar.property("level") != level:
+            bar.setProperty("level", level)
+            bar.style().unpolish(bar)
+            bar.style().polish(bar)
+        if vl.text() != text:
+            vl.setText(text)
+
+    def open_device(self, kind: str) -> None:
+        self.show_page(1)
+        perf = self.performance
+        for row, key in enumerate(perf.order):
+            if key == kind or key.startswith(kind + ":"):
+                perf.list.setCurrentRow(row)
+                break
+
+    # ---------------------------------------------------------------- diagnóstico
+    def check_diagnostics(self) -> None:
+        """Roda o diagnóstico e deixa o botão amarelo/vermelho quando falta algo importante."""
+        from ..core.diagnostics import run_diagnostics
+        try:
+            rep = run_diagnostics(self.sampler, __version__)
+        except Exception:                       # o diagnóstico nunca pode derrubar o app
+            return None
+        n, sev = rep.problems, rep.severity
+        if n:
+            self.diag_btn.setText(f"  Diagnóstico ({n})")
+            self.diag_btn.setIcon(icons.icon("info", "#ff6b6b" if sev == "error" else "#ffcf6b", 18))
+            falta = "\n".join(f"• {d.name} — {d.purpose}" for d in rep.missing if d.level != "Opcional")
+            self.diag_btn.setToolTip(f"Falta no sistema:\n{falta}\n\nClique para ver como instalar.")
+        else:
+            self.diag_btn.setText("  Diagnóstico")
+            self.diag_btn.setIcon(icons.icon("info", "#c7d5e0", 18))
+            self.diag_btn.setToolTip("Tudo certo. Clique para ver os detalhes do sistema.")
+        self.diag_btn.setProperty("state", sev)
+        repolish(self.diag_btn)
+        return rep
+
+    def open_diagnostics(self) -> None:
+        from .dialogs import DiagnosticsDialog
+        while True:                       # código 2 = reabrir (depois de instalar / verificar de novo)
+            rep = self.check_diagnostics()
+            if rep is None or DiagnosticsDialog(rep, self).exec() != 2:
+                break
+
+    def _shortcuts(self):
+        QShortcut(QKeySequence.Find, self, activated=lambda: (self.search.setFocus(), self.search.selectAll()))
+        QShortcut(QKeySequence("F5"), self, activated=self.request_refresh)
+        QShortcut(QKeySequence("Ctrl+N"), self, activated=self.open_run_task)
+        QShortcut(QKeySequence("Escape"), self.search, activated=self.search.clear)
+        QShortcut(QKeySequence("Delete"), self, activated=self._delete_key)
+        for i in range(len(self.pages)):
+            QShortcut(QKeySequence(f"Ctrl+{i + 1}"), self, activated=lambda i=i: self.show_page(i))
+
+    def _delete_key(self):
+        if self.stack.currentWidget() is self.processes:
+            self.processes.end_selected()
+        elif self.stack.currentWidget() is self.details:
+            self.details._end()
+
+    def show_page(self, i: int):
+        self.stack.setCurrentIndex(i)
+        btn = self.nav.button(i)
+        btn.setChecked(True)
+        for j, (ic, _l) in enumerate(PAGES):
+            self.nav.button(j).setIcon(icons.icon(ic, T.ACCENT if j == i else "#dcdedf", 20))
+        self.settings_btn.setIcon(icons.icon("settings", "#ffffff" if i == len(PAGES) else "#c7d5e0", 18))
+        page = self.pages[i]
+        self._sync_extras()
+        searchable = page in (self.processes, self.details, self.users, self.services,
+                              self.startup)
+        self.search.setEnabled(searchable)
+        if searchable and hasattr(page, "view"):
+            page.view.set_filter(self.search.text())
+        if page is self.startup:
+            self.startup.refresh()
+        elif page is self.services:
+            self.services.refresh()
+        if self.last is not None:
+            self._update_page(self.last)
+
+    def _search(self, text: str):
+        page = self.stack.currentWidget()
+        if hasattr(page, "view"):
+            page.view.set_filter(text)
+
+    def _pause(self, on: bool):
+        self.paused = on
+        self.interval_changed.emit(0.0 if on else (self.settings.speed or 1.0))
+        self._update_pill()
+
+    def _update_pill(self):
+        # Sem indicador "AO VIVO" no topo: só a faixa de aviso quando a atualização está pausada.
+        if self.paused:
+            self.pause_band.show_message("A atualização em tempo real está pausada. Os valores exibidos "
+                                         "podem estar desatualizados.", "Retomar", lambda: self._pause(False))
+        else:
+            self.pause_band.hide()
+
+    def set_speed(self, sec: float):
+        self.settings.speed = sec
+        self.settings.save()
+        self.paused = sec == 0
+        self.interval_changed.emit(sec)
+        self._update_pill()
+        self.performance.set_span(60 * (sec or 1))
+
+    def set_on_top(self, on: bool):
+        self.setWindowFlag(Qt.WindowStaysOnTopHint, on)
+        self.show()
+
+    # ---------------------------------------------------------------- dados
+    def request_refresh(self):
+        QTimer.singleShot(150, self.request_tick.emit)
+
+    def on_snapshot(self, snap):
+        self.last = snap
+        self.performance.update_snapshot(snap, visible=self.stack.currentWidget() is self.performance
+                                         and not self.isMinimized())
+        self._update_page(snap)
+        used = snap.mem.total - snap.mem.available
+        mem_pct = used / snap.mem.total * 100 if snap.mem.total else 0
+        disk = max((d.active for d in snap.disks), default=0.0)
+        ct = snap.cpu_temp
+        self._set_stat("cpu", snap.cpu_total,
+                       fmt_pct(snap.cpu_total, 0) + (f" · {ct:.0f} °C" if ct is not None else ""))
+        self._set_stat("mem", mem_pct, fmt_pct(mem_pct, 0))
+        self._set_stat("disk", disk, fmt_pct(disk, 0))
+        net_max = max((n.speed_mbps for n in snap.nets if n.up and n.kind != "Virtual"), default=0) or 100
+        self._set_stat("net", snap.net_total_rate * 8 / (net_max * 1e6) * 100, fmt_bits(snap.net_total_rate))
+        if snap.gpus:
+            # GPU mais ocupada (ou a primeira), com uso e temperatura
+            g = max(snap.gpus, key=lambda x: (x.util or 0, x.temp or 0))
+            text = fmt_pct(g.util, 0) if g.util is not None else "—"
+            if g.temp is not None:
+                text += f" · {g.temp:.0f} °C"
+            self._set_stat("gpu", g.util or 0, text)
+            self.nav_rows["gpu"][0].setToolTip(f"{g.name} — abrir em Desempenho")
+        self.nav_foot.setText(f"{snap.n_procs} processos · {snap.n_threads} threads")
+        self.admin_pill.setVisible(RootShell.active())
+
+    def _sync_extras(self) -> None:
+        """Rede/GPU por processo (ss + varredura de /proc/*/fd) só quando há uma lista de processos na tela."""
+        page = self.stack.currentWidget()
+        self.sampler.proc_extras = (not self.isMinimized() and self.isVisible() and
+                                    page in (self.processes, self.details, self.users))
+
+    def set_list_font(self, pt: float) -> None:
+        from .dataview import TreeModel
+        self.settings.list_pt = pt
+        self.settings.save()
+        TreeModel._BOLD = None
+        QApplication.instance().setStyleSheet(T.build_qss(pt))
+        for p in self.pages:
+            if hasattr(p, "view"):
+                p.view.model_.layoutChanged.emit()
+
+    def changeEvent(self, e):
+        super().changeEvent(e)
+        from PySide6.QtCore import QEvent
+        if e.type() == QEvent.WindowStateChange:
+            self._sync_extras()
+            if not self.isMinimized():
+                self.request_refresh()
+
+    def _update_page(self, snap):
+        # Com um menu aberto (clique direito, cabeçalho, combo) a lista não é reconstruída:
+        # isso evitava que o menu travasse ou perdesse a linha selecionada.
+        if QApplication.activePopupWidget() is not None or QApplication.mouseButtons() != Qt.NoButton:
+            return
+        if self.isMinimized():               # minimizado: nada para desenhar
+            return
+        page = self.stack.currentWidget()
+        if page is self.processes:
+            self.processes.update_snapshot(snap)
+        elif page is self.details:
+            self.details.update_snapshot(snap)
+        elif page is self.users:
+            self.users.update_snapshot(snap)
+        elif page is self.services and time.monotonic() - self._svc_t > 10:
+            self._svc_t = time.monotonic()
+            self.services.refresh()
+
+    # ---------------------------------------------------------------- navegação/diálogos
+    def goto_details(self, pid: int):
+        self.show_page(4)
+        if self.last:
+            self.details.update_snapshot(self.last)
+        self.details.select_pid(pid)
+
+    def goto_service(self, unit: str, user: bool):
+        self.show_page(5)
+        self.services.goto(unit, user)
+
+    def open_properties(self, pid: int):
+        ProcessProperties(pid, self).exec()
+
+    def open_affinity(self, pids, name):
+        AffinityDialog(pids, name, self).exec()
+
+    def open_run_task(self):
+        RunTaskDialog(self).exec()
+        self.request_refresh()
+
+    def closeEvent(self, e):
+        s = QSettings()
+        s.setValue("geometry", self.saveGeometry())
+        for p in self.pages:
+            if hasattr(p, "view"):
+                p.view.save_columns()
+        QMetaObject.invokeMethod(self.worker, "stop", Qt.BlockingQueuedConnection)
+        self.thread.quit()
+        self.thread.wait(2000)
+        RootShell.close()
+        super().closeEvent(e)
