@@ -21,6 +21,7 @@ from .side import ProcessSide, fit_side
 from .dataview import Column, DataView, Node
 from .dialogs import AddStartupDialog, TextDialog
 from .tab_processes import proc_icon, proc_status
+from . import theme as T
 
 
 # ============================================================ Inicialização
@@ -76,7 +77,7 @@ class StartupTab(QWidget):
             status = ("Habilitado" if it.enabled else "Desabilitado") + ("" if it.applies else " (outro ambiente)")
             nodes.append(Node(key=f"s:{it.file}", name=it.name, kind="item", data=it,
                               icon=icons.app_icon_for(it.icon),
-                              color="" if it.enabled and it.applies else "#6b7785",
+                              color="" if it.enabled and it.applies else T.TEXT_FAINT,
                               values={"comment": it.comment, "status": status,
                                       "running": "Sim" if is_running else "Não",
                                       "mem": running.get(b) or running.get(b[:15]) if is_running else None,
@@ -135,11 +136,11 @@ class StartupTab(QWidget):
         it = n.data
         m = QMenu(self)
         m.addAction("Desabilitar" if it.enabled else "Habilitar").triggered.connect(self._toggle)
-        m.addAction(icons.icon("folder", "#66c0f4", 16), "Abrir local do arquivo").triggered.connect(
+        m.addAction(icons.icon("folder", T.TEXT, 16), "Abrir local do arquivo").triggered.connect(
             lambda: open_path(os.path.dirname(it.path)))
-        m.addAction(icons.icon("search", "#66c0f4", 16), "Pesquisar online").triggered.connect(
+        m.addAction(icons.icon("search", T.TEXT, 16), "Pesquisar online").triggered.connect(
             lambda: open_path("https://duckduckgo.com/?q=" + it.name.replace(" ", "+") + "+linux"))
-        m.addAction(icons.icon("info", "#66c0f4", 16), "Propriedades").triggered.connect(
+        m.addAction(icons.icon("info", T.TEXT, 16), "Propriedades").triggered.connect(
             lambda: TextDialog(f"Propriedades — {it.name}", open(it.path, errors="replace").read(),
                                self).exec())
         m.addSeparator()
@@ -218,7 +219,7 @@ class UsersTab(QWidget):
                                              "net": p.net_rate, "gpu": p.gpu, "status": proc_status(p)},
                                      search=f"{p.name} {p.pid}"))
             nodes.append(Node(key=f"u:{user}", name=f"{user} ({len(ps)})", kind="app", values=v,
-                              icon=icons.icon("users", "#66c0f4" if ss else "#5c6b7a", 18),
+                              icon=icons.icon("users", T.ACCENT if ss else T.TEXT_DIM, 18),
                               children=children, data=ss, bold=bool(ss), search=user,
                               pids=[p.pid for p in ps]))
         self.view.set_nodes(nodes)
@@ -363,7 +364,7 @@ class DetailsTab(QWidget):
             nodes.append(Node(key=f"d{p.pid}", name=p.name, kind="proc", pids=[p.pid],
                               icon=proc_icon(p),
                               search=f"{p.name} {p.pid} {p.user} {' '.join(p.cmdline[:3])}".lower(),
-                              color="#e5b143" if p.status == "stopped" else ("#6b7785" if p.kernel else ""),
+                              color=T.WARN if p.status == "stopped" else (T.TEXT_FAINT if p.kernel else ""),
                               values={"pid": p.pid, "status": st, "user": p.user, "cpu": p.cpu,
                                       "cputime": p.cpu_time, "mem": p.mem, "rss": p.rss, "vms": p.vms,
                                       "shared": p.shared, "threads": p.threads,
@@ -475,9 +476,9 @@ class ServicesTab(QWidget):
         nodes = []
         for s in svcs:
             nodes.append(Node(key=f"sv:{s.name}", name=s.name, kind="item", data=s,
-                              icon=icons.icon("services", "#75b022" if s.sub == "running" else
-                                              "#c94f4f" if s.active == "failed" else "#5c6b7a", 16),
-                              color="#e06c6c" if s.active == "failed" else "",
+                              icon=icons.icon("services", T.GREEN if s.sub == "running" else
+                                              T.ERROR if s.active == "failed" else T.TEXT_DIM, 16),
+                              color=T.ERROR if s.active == "failed" else "",
                               search=f"{s.name} {s.description} {s.pid}".lower(),
                               values={"pid": s.pid, "desc": s.description, "status": s.status_label,
                                       "startup": s.startup_label, "load": s.load}))
@@ -543,14 +544,14 @@ class ServicesTab(QWidget):
         st.addAction("Desativado (mascarar)").triggered.connect(lambda: self._do("mask"))
         st.addAction("Remover máscara").triggered.connect(lambda: self._do("unmask"))
         m.addSeparator()
-        m.addAction(icons.icon("info", "#66c0f4", 16), "Status e log").triggered.connect(self._status)
-        a = m.addAction(icons.icon("details", "#66c0f4", 16), "Ir para detalhes")
+        m.addAction(icons.icon("info", T.TEXT, 16), "Status e log").triggered.connect(self._status)
+        a = m.addAction(icons.icon("details", T.TEXT, 16), "Ir para detalhes")
         a.setEnabled(bool(s.pid))
         a.triggered.connect(lambda: self.win.goto_details(s.pid))
-        m.addAction(icons.icon("search", "#66c0f4", 16), "Pesquisar online").triggered.connect(
+        m.addAction(icons.icon("search", T.TEXT, 16), "Pesquisar online").triggered.connect(
             lambda: open_path("https://duckduckgo.com/?q=" + s.name + "+systemd"))
         m.addSeparator()
-        m.addAction(icons.icon("refresh", "#66c0f4", 16), "Atualizar").triggered.connect(self.refresh)
+        m.addAction(icons.icon("refresh", T.TEXT, 16), "Atualizar").triggered.connect(self.refresh)
         m.exec(self.view.viewport().mapToGlobal(pos))
 
     def goto(self, unit: str, user: bool):

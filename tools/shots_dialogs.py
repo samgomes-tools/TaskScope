@@ -11,7 +11,7 @@ from taskscope.ui import icons, theme
 from taskscope.ui.window import MainWindow
 from taskscope.ui.dialogs import AffinityDialog, ProcessProperties, RunTaskDialog, AddStartupDialog, TextDialog
 from taskscope.ui.kit import MessageDialog
-icons.setup_icon_theme(); app.setStyleSheet(theme.build_qss())
+icons.setup_icon_theme(); theme.install(app, os.environ.get("TASKSCOPE_THEME", "dark"))
 w = MainWindow(); w.resize(1440, 860); w.show()
 def tick(n=3):
     for _ in range(n):

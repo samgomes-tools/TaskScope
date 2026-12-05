@@ -1,15 +1,58 @@
-"""Componentes no estilo do DiskScope: botão, diálogo base e mensagens (sem QMessageBox)."""
+"""Componentes no estilo do KDE (Breeze): botão, diálogo base e mensagens (sem QMessageBox)."""
 from __future__ import annotations
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QCheckBox, QDialog, QFrame, QHBoxLayout, QLabel, QLineEdit,
                                QPushButton, QVBoxLayout, QWidget)
 
+from . import theme as T
+
+
+# Glifo no início do texto → ícone vetorial (e cor) no lugar do caractere
+GLYPHS = {"▶": ("play", ""), "✕": ("end", "neg"), "◐": ("leaf", ""), "▥": ("sidebar", ""),
+          "◔": ("lock", ""), "⎋": ("logout", ""), "＋": ("plus", ""), "⏻": ("startup", ""),
+          "■": ("stop", ""), "⟳": ("refresh", ""), "☰": ("details", ""), "⏸": ("pause", ""),
+          "⇅": ("prio", ""), "▦": ("chip", ""), "▤": ("folder", ""), "ⓘ": ("info", ""), "✓": ("check", "pos")}
+
+
+class Button(QPushButton):
+    """Botão que troca o glifo do início do texto ("▶  Iniciar") por um ícone no padrão do KDE."""
+
+    def __init__(self, text: str = "", parent=None):
+        super().__init__(parent)
+        self.setText(text)
+
+    def setText(self, text: str) -> None:       # noqa: N802 (API do Qt)
+        head, sep, rest = text.partition("  ")
+        if sep and head in GLYPHS:
+            name, role = GLYPHS[head]
+            self.setProperty("icon_name", name)
+            self.setProperty("icon_role", role)
+            self.refresh_icon()
+            text = rest
+        super().setText(text)
+
+    def refresh_icon(self) -> None:
+        from . import icons
+        name = self.property("icon_name")
+        if not name:
+            return
+        kind = self.property("kind") or ""
+        role = self.property("icon_role") or ""
+        if kind == "danger":
+            color = "#ffffff"
+        elif kind in ("green", "blue"):
+            color = T.ON_ACCENT
+        else:
+            color = {"neg": T.ERROR, "pos": T.GREEN}.get(role, T.TEXT)
+        self.setIcon(icons.icon(name, color, 16))
+
 
 def btn(text: str, kind: str = "", slot=None, tip: str = "") -> QPushButton:
-    b = QPushButton(text)
+    b = Button(text)
     if kind:
         b.setProperty("kind", kind)
+        b.refresh_icon()
     b.setCursor(Qt.PointingHandCursor)
     if tip:
         b.setToolTip(tip)
@@ -37,7 +80,7 @@ def clear_layout(lay) -> None:
 
 
 class ScopeDialog(QDialog):
-    """Diálogo com cabeçalho em gradiente, corpo com margens de 22 px e rodapé à direita."""
+    """Diálogo com cabeçalho, corpo com margens de 22 px e rodapé à direita."""
 
     def __init__(self, title: str, subtitle: str = "", parent=None, width: int = 520):
         super().__init__(parent)
@@ -51,7 +94,7 @@ class ScopeDialog(QDialog):
         hl = QVBoxLayout(head)
         hl.setContentsMargins(22, 16, 22, 14)
         hl.setSpacing(2)
-        t = QLabel(title.upper())
+        t = QLabel(title)
         t.setObjectName("DlgTitle")
         hl.addWidget(t)
         self.subtitle = QLabel(subtitle)
@@ -78,17 +121,15 @@ class ScopeDialog(QDialog):
         self.footer.addWidget(b)
         return b
 
-    def add_cancel(self, text: str = "CANCELAR") -> QPushButton:
+    def add_cancel(self, text: str = "Cancelar") -> QPushButton:
         return self.add_button(text, "cancel", self.reject)
 
 
-_ICONS = {
-    "info": ("ⓘ", "#66c0f4", "#1d3550"),
-    "warn": ("⚠", "#ffcf6b", "#3a2f1c"),
-    "error": ("✕", "#ff6b6b", "#3d1e22"),
-    "ok": ("✓", "#a4d007", "#1f3a20"),
-    "question": ("?", "#66c0f4", "#1d3550"),
-}
+def _icon_style(kind: str) -> tuple[str, str, str]:
+    """Glifo, cor e fundo do ícone do diálogo (cores de informação/aviso/erro do KDE)."""
+    glyph, fg = {"info": ("i", T.ACCENT), "warn": ("!", T.WARN), "error": ("✕", T.ERROR),
+                 "ok": ("✓", T.GREEN), "question": ("?", T.ACCENT)}.get(kind, ("i", T.ACCENT))
+    return glyph, fg, T.rgba(fg, 0.15)
 
 
 class MessageDialog(ScopeDialog):
@@ -98,7 +139,7 @@ class MessageDialog(ScopeDialog):
         super().__init__(title, "", parent, 480)
         row = QHBoxLayout()
         row.setSpacing(16)
-        glyph, fg, bg = _ICONS.get(kind, _ICONS["info"])
+        glyph, fg, bg = _icon_style(kind)
         ic = QLabel(glyph)
         ic.setObjectName("DlgIcon")
         ic.setFixedSize(44, 44)
@@ -110,7 +151,7 @@ class MessageDialog(ScopeDialog):
         lab = QLabel(text)
         lab.setWordWrap(True)
         lab.setTextInteractionFlags(Qt.TextSelectableByMouse)
-        lab.setStyleSheet("color: #ffffff; font-size: 10.5pt;")
+        lab.setObjectName("DlgText")
         col.addWidget(lab)
         if danger_text:
             d = QLabel(danger_text)
@@ -127,7 +168,7 @@ class MessageDialog(ScopeDialog):
         self.body.addLayout(row)
         if cancel:
             self.add_cancel()
-        self.ok = self.add_button(ok_text.upper(), ok_kind, self.accept)
+        self.ok = self.add_button(ok_text, ok_kind, self.accept)
         self.ok.setDefault(True)
         self.check = None
         self.typed = None

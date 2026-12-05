@@ -1,4 +1,4 @@
-"""Painel lateral de detalhes do processo selecionado (estilo "Side" do DiskScope)."""
+"""Painel lateral de detalhes do processo selecionado."""
 from __future__ import annotations
 
 import os
@@ -14,6 +14,7 @@ from ..core.util import fmt_bits, fmt_bytes, fmt_duration, fmt_pct, fmt_rate, op
 from . import icons
 from .common import confirm, show_errors
 from .kit import btn
+from . import theme as T
 
 STATUS = {"running": "Em execução", "sleeping": "Em espera", "idle": "Ocioso", "stopped": "Suspenso",
           "zombie": "Zumbi", "disk-sleep": "Aguardando E/S", "tracing-stop": "Depurando"}
@@ -58,8 +59,8 @@ class ProcessSide(QFrame):
         outer.addLayout(head)
 
         # Botão principal
-        self.end_btn = btn("FINALIZAR TAREFA", "danger", self._end)
-        self.end_btn.setStyleSheet("min-height: 46px; font-size: 11.5pt; letter-spacing: 1px;")
+        self.end_btn = btn("✕  Finalizar tarefa", "danger", self._end)
+        self.end_btn.setMinimumHeight(36)
         outer.addWidget(self.end_btn)
 
         # Ações em grade de 2 colunas de mesma largura
@@ -85,7 +86,7 @@ class ProcessSide(QFrame):
         outer.addLayout(grid)
 
         # Seção USO: barras de CPU e memória do item selecionado
-        sec_u = QLabel("USO")
+        sec_u = QLabel("Uso")
         sec_u.setObjectName("SectionLabel")
         outer.addWidget(sec_u)
         ug = QGridLayout()
@@ -109,7 +110,7 @@ class ProcessSide(QFrame):
         outer.addLayout(ug)
 
         # Seção DETALHES
-        sec = QLabel("DETALHES")
+        sec = QLabel("Detalhes")
         sec.setObjectName("SectionLabel")
         outer.addWidget(sec)
         area = QScrollArea()
@@ -147,9 +148,9 @@ class ProcessSide(QFrame):
             b.setEnabled(has)
         if icon is None:
             if len(self.pids) > 1:
-                icon = icons.icon("processes", "#66c0f4", 54)
+                icon = icons.icon("processes", T.ACCENT, 54)
             else:
-                icon = icons.process_icon(label, size=54) if label else icons.icon("processes", "#3d4b5c", 54)
+                icon = icons.process_icon(label, size=54) if label else icons.icon("processes", T.TEXT_FAINT, 54)
         self.icon.setPixmap(icon.pixmap(54, 54))
         if not has:
             for bar, vl in self.bars.values():

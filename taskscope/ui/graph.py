@@ -148,7 +148,7 @@ class CoreGrid(QWidget):
             cl.setContentsMargins(0, 0, 0, 0)
             cl.setSpacing(1)
             lab = QLabel(f"CPU {i}")
-            lab.setStyleSheet(f"color: {T.TEXT_DIM}; font-size: 9pt;")
+            lab.setObjectName("CoreLabel")
             g = Graph(color, 100.0, 60)
             g.setMinimumHeight(30)
             cl.addWidget(lab)

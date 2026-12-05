@@ -8,6 +8,7 @@ from PySide6.QtGui import QIcon, QPainter, QPixmap
 from PySide6.QtSvg import QSvgRenderer
 
 from ..core import desktop as dsk
+from . import theme as T
 
 _P = {
     "processes": '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/>'
@@ -48,11 +49,19 @@ _P = {
     "chip": '<rect x="6" y="6" width="12" height="12" rx="1"/><rect x="9.5" y="9.5" width="5" height="5"/>'
             '<path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/>',
     "save": '<path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 17v3h16v-3"/>',
+    "sidebar": '<rect x="3" y="4" width="18" height="16" rx="2"/><line x1="15" y1="4" x2="15" y2="20"/>',
+    "lock": '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+    "logout": '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16,17 21,12 16,7"/>'
+              '<line x1="21" y1="12" x2="9" y2="12"/>',
+    "stop": '<rect x="6" y="6" width="12" height="12" rx="1.5"/>',
+    "check": '<polyline points="5,12.5 10,17.5 19,7"/>',
+    "shield": '<path d="M12 3l8 3v6c0 4.5-3.4 8.2-8 9-4.6-.8-8-4.5-8-9V6z"/>',
     "refresh": '<path d="M20 11a8 8 0 1 0-2.3 5.7"/><polyline points="20,4 20,11 13,11"/>',
 }
 
 
-def svg(name: str, color: str = "#c7d5e0", width: float = 1.8) -> str:
+def svg(name: str, color: str | None = None, width: float = 1.8) -> str:
+    color = color or T.TEXT
     return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="{color}" '
             f'stroke-width="{width}" stroke-linecap="round" stroke-linejoin="round">{_P[name]}</svg>')
 
@@ -60,7 +69,20 @@ def svg(name: str, color: str = "#c7d5e0", width: float = 1.8) -> str:
 _cache: dict = {}
 
 
-def icon(name: str, color: str = "#c7d5e0", size: int = 20) -> QIcon:
+def clear_cache() -> None:
+    """Esquece os ícones desenhados (as cores mudam com o tema)."""
+    _cache.clear()
+    _theme_cache.clear()
+    for k in [k for k, v in _app_icons.items() if v is _fallback.get("app")]:
+        _app_icons.pop(k, None)
+    _fallback.clear()
+
+
+_fallback: dict = {}
+
+
+def icon(name: str, color: str | None = None, size: int = 20) -> QIcon:
+    color = color or T.TEXT
     key = (name, color, size)
     if key in _cache:
         return _cache[key]
@@ -79,17 +101,17 @@ def icon(name: str, color: str = "#c7d5e0", size: int = 20) -> QIcon:
 
 APP_ICON_SVG = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
 <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
-<stop offset="0" stop-color="#1b2838"/><stop offset="1" stop-color="#0f1620"/></linearGradient>
-<linearGradient id="a" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#66c0f4"/>
-<stop offset="1" stop-color="#2a7fc0"/></linearGradient></defs>
-<rect x="8" y="8" width="240" height="240" rx="44" fill="url(#g)" stroke="#2a475e" stroke-width="6"/>
-<g stroke="#2d3d52" stroke-width="3">
+<stop offset="0" stop-color="#31363b"/><stop offset="1" stop-color="#232629"/></linearGradient>
+<linearGradient id="a" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#3daee9"/>
+<stop offset="1" stop-color="#1d99f3"/></linearGradient></defs>
+<rect x="8" y="8" width="240" height="240" rx="44" fill="url(#g)" stroke="#4d4d4d" stroke-width="6"/>
+<g stroke="#3e4349" stroke-width="3">
 <line x1="40" y1="88" x2="216" y2="88"/><line x1="40" y1="128" x2="216" y2="128"/>
 <line x1="40" y1="168" x2="216" y2="168"/></g>
-<path d="M40 200 L40 150 L76 150 L98 84 L130 186 L154 118 L172 150 L216 150 L216 200 Z" fill="#66c0f4" opacity=".18"/>
+<path d="M40 200 L40 150 L76 150 L98 84 L130 186 L154 118 L172 150 L216 150 L216 200 Z" fill="#3daee9" opacity=".2"/>
 <polyline points="40,150 76,150 98,84 130,186 154,118 172,150 216,150" fill="none"
  stroke="url(#a)" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
-<rect x="40" y="206" width="176" height="14" rx="7" fill="#75b022"/>
+<rect x="40" y="206" width="176" height="14" rx="7" fill="#27ae60"/>
 </svg>"""
 
 
@@ -109,10 +131,16 @@ def app_icon() -> QIcon:
 _app_icons: dict[str, QIcon] = {}
 
 
+def _app_fallback() -> QIcon:
+    if "app" not in _fallback:
+        _fallback["app"] = icon("app", T.TEXT_DIM)
+    return _fallback["app"]
+
+
 def app_icon_for(name: str) -> QIcon:
     """Ícone de um app pelo campo Icon= do .desktop (tema do sistema ou arquivo)."""
     if not name:
-        return icon("app", "#8f98a0")
+        return _app_fallback()
     if name in _app_icons:
         return _app_icons[name]
     if name == "__taskscope__":
@@ -128,7 +156,7 @@ def app_icon_for(name: str) -> QIcon:
             if f:
                 ic = QIcon(f)
     if ic.isNull():
-        ic = icon("app", "#8f98a0")
+        ic = _app_fallback()
     _app_icons[name] = ic
     return ic
 
@@ -136,22 +164,43 @@ def app_icon_for(name: str) -> QIcon:
 def setup_icon_theme() -> None:
     paths = [p for p in dsk.icon_search_paths() if os.path.isdir(p)]
     QIcon.setThemeSearchPaths(paths + QIcon.themeSearchPaths())
-    QIcon.setThemeName(dsk.icon_theme_name())
+    sync_icon_theme()
     QIcon.setFallbackThemeName("hicolor")
+
+
+def sync_icon_theme() -> None:
+    """Breeze ou Breeze Escuro conforme o tema (a menos que o KDE tenha outro tema de ícones escolhido)."""
+    name = dsk.icon_theme_name()
+    if name in ("breeze", "breeze-dark"):
+        name = "breeze-dark" if T.IS_DARK else "breeze"
+    if QIcon.themeName() != name:
+        QIcon.setThemeName(name)
 
 
 _theme_cache: dict = {}
 
 
+def clear_cache() -> None:
+    """Esquece os ícones desenhados (as cores mudam com o tema)."""
+    _cache.clear()
+    _theme_cache.clear()
+    for k in [k for k, v in _app_icons.items() if v is _fallback.get("app")]:
+        _app_icons.pop(k, None)
+    _fallback.clear()
+
+
+_fallback: dict = {}
+
+
 def process_icon(name: str, kernel: bool = False, size: int = 16) -> QIcon:
     """Ícone do tema do sistema com o nome do processo, se existir; senão a engrenagem discreta."""
     if kernel:
-        return icon("cog", "#3d4c5e", size)
+        return icon("cog", T.TEXT_FAINT, size)
     key = (name, size)
     ic = _theme_cache.get(key)
     if ic is None:
         ic = QIcon.fromTheme(name) if name and QIcon.hasThemeIcon(name) else None
         if ic is None or ic.isNull():
-            ic = icon("cog", "#5c6b7a", size)
+            ic = icon("cog", T.TEXT_DIM, size)
         _theme_cache[key] = ic
     return ic

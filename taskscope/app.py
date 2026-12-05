@@ -16,13 +16,9 @@ def main() -> int:
     from .ui import icons, theme
     from .ui.window import MainWindow
     icons.setup_icon_theme()
-    from PySide6.QtGui import QFont
-    f = QFont()
-    f.setFamilies(theme.FONT_FAMILIES)
-    f.setPointSize(10)
-    app.setFont(f)
     from PySide6.QtCore import QSettings
-    app.setStyleSheet(theme.build_qss(float(QSettings().value("list_pt", 11.0))))
+    s = QSettings()
+    theme.install(app, str(s.value("theme", "system")), float(s.value("list_pt", 10.0)))
     app.setWindowIcon(icons.app_icon())
     w = MainWindow()
     w.show()

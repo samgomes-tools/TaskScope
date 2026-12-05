@@ -55,7 +55,7 @@ U.list_sessions = lambda: [U.Session(id="2", user="root", uid=0, seat="seat0", t
                                      state="active", remote=False, since=0)]
 # Demonstração: esconde processos internos do ambiente de captura e usa caminhos realistas
 HIDE = {"claude", "environment-manager", "process_api", "rclone-filestore", "8", "tail", "timeout",
-        "sh", "curl", "bash", "sleep"}
+        "sh", "curl", "bash", "sleep", "grep", "9", "load.py"}
 REAL = {"firefox": ("/usr/lib/firefox/firefox", ["/usr/lib/firefox/firefox"]),
         "dolphin": ("/usr/bin/dolphin", ["/usr/bin/dolphin"]),
         "konsole": ("/usr/bin/konsole", ["/usr/bin/konsole"]),
@@ -82,7 +82,7 @@ collector.Sampler._collect_procs = _collect
 from taskscope.ui import icons, theme
 from taskscope.ui.window import MainWindow
 from taskscope.ui.common import process_menu
-icons.setup_icon_theme(); app.setStyleSheet(theme.build_qss(11))
+icons.setup_icon_theme(); theme.install(app, os.environ.get("TASKSCOPE_THEME", "dark"), 10)
 out = sys.argv[1]; os.makedirs(out, exist_ok=True)
 w = MainWindow(); w.sampler.gpus = [FakeGpu()]; w.resize(1440, 860); w.show()
 def tick(n=1, dt=.4):

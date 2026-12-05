@@ -25,15 +25,12 @@ def fmt_temp(t: float | None) -> str:
 
 def temp_color(label: QLabel, t: float | None) -> None:
     """Amarelo a partir de 70 °C, vermelho a partir de 85 °C."""
-    color = "#ff6b6b" if t is not None and t >= 85 else "#ffcf6b" if t is not None and t >= 70 else ""
+    color = T.ERROR if t is not None and t >= 85 else T.WARN if t is not None and t >= 70 else ""
     css = f"color: {color};" if color else ""
     if label.styleSheet() != css:
         label.setStyleSheet(css)
 
 
-# Segunda série com cor própria (antes era a mesma cor, só tracejada)
-C_DISK_W = "#e6f59a"
-C_NET_R = "#ffd59a"
 
 
 class GraphBox(QWidget):
@@ -97,11 +94,11 @@ class DevicePage(QWidget):
         outer.setContentsMargins(18, 10, 18, 10)
         head = QHBoxLayout()
         self.title = QLabel(title)
-        self.title.setStyleSheet("font-size: 20pt; font-weight: 700; color: #ffffff;")
+        self.title.setObjectName("DeviceTitle")
         head.addWidget(self.title)
         head.addStretch(1)
         self.subtitle = QLabel("")
-        self.subtitle.setStyleSheet(f"font-size: 12pt; color: {T.TEXT};")
+        self.subtitle.setObjectName("DeviceSubtitle")
         head.addWidget(self.subtitle)
         outer.addLayout(head)
         self.tools = QHBoxLayout()
@@ -191,11 +188,11 @@ class DeviceItem(QWidget):
         col = QVBoxLayout()
         col.setSpacing(0)
         self.title = QLabel(title)
-        self.title.setStyleSheet("font-size: 11pt; font-weight: 600; color: #ffffff; background: transparent;")
+        self.title.setObjectName("ItemTitle")
         self.l1 = QLabel("")
-        self.l1.setStyleSheet(f"color: {T.TEXT_DIM}; background: transparent; font-size: 9pt;")
+        self.l1.setObjectName("ItemLine")
         self.l2 = QLabel("")
-        self.l2.setStyleSheet(f"color: {T.TEXT_DIM}; background: transparent; font-size: 9pt;")
+        self.l2.setObjectName("ItemLine")
         col.addWidget(self.title)
         col.addWidget(self.l1)
         col.addWidget(self.l2)
@@ -212,13 +209,8 @@ class PerformanceTab(QWidget):
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(0)
         self.list = QListWidget()
-        self.list.setFixedWidth(250)
-        self.list.setStyleSheet(
-            f"QListWidget {{ background: {T.BG_PANEL}; border: none; border-right: 1px solid #0e141b; }}"
-            "QListWidget::item { border-left: 3px solid transparent; border-bottom: 1px solid #1a2533; }"
-            "QListWidget::item:hover { background: #223246; }"
-            "QListWidget::item:selected { background: qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 #3d6c8d,"
-            " stop:1 #2a475e); border-left: 3px solid #1a9fff; }")
+        self.list.setFixedWidth(270)
+        self.list.setObjectName("DeviceList")
         lay.addWidget(self.list)
         self.stack = QStackedWidget()
         lay.addWidget(self.stack, 1)
@@ -233,7 +225,7 @@ class PerformanceTab(QWidget):
     # ---------------------------------------------------------------- páginas
     def _add_device(self, key: str, item_w: DeviceItem, page: DevicePage) -> None:
         it = QListWidgetItem()
-        it.setSizeHint(QSize(230, 70))
+        it.setSizeHint(QSize(250, 68))
         # mantém a ordem: CPU, Memória, discos, rede, GPU
         rank = {"cpu": 0, "mem": 1, "disk": 2, "net": 3, "gpu": 4}[key.split(":")[0]]
         pos = len([k for k in self.order if {"cpu": 0, "mem": 1, "disk": 2, "net": 3, "gpu": 4}
@@ -345,10 +337,10 @@ class PerformanceTab(QWidget):
                               else f"{d.kind} · {fmt_bytes(d.size)}")
         g1 = Graph(T.C_DISK)
         page.add_graph(g1, "Tempo ativo")
-        g2 = Graph(T.C_DISK, None, extra=[C_DISK_W])
+        g2 = Graph(T.C_DISK, None, extra=[T.C_DISK_W])
         g2.min_scale = 1024 * 1024
         b2 = page.add_graph(g2, "Taxa de transferência de disco", "", 2)
-        set_legend(b2, [("Leitura", T.C_DISK, False), ("Gravação", C_DISK_W, True)])
+        set_legend(b2, [("Leitura", T.C_DISK, False), ("Gravação", T.C_DISK_W, True)])
         page.g1, page.g2, page.b2 = g1, g2, b2
         for i, (k, l) in enumerate((("active", "Tempo ativo"), ("resp", "Tempo médio de resposta"),
                                    ("read", "Velocidade de leitura"), ("write", "Velocidade de gravação"))):
@@ -364,10 +356,10 @@ class PerformanceTab(QWidget):
         item.mini.min_scale = 128 * 1024          # piso de ~1 Mbps: tráfego mínimo não vira borrão
         page = DevicePage(n.kind, T.C_NET)
         page.subtitle.setText(n.name)
-        g = Graph(T.C_NET, None, extra=[C_NET_R])
+        g = Graph(T.C_NET, None, extra=[T.C_NET_R])
         g.min_scale = 128 * 1024
         page.b = page.add_graph(g, "Taxa de transferência", "")
-        set_legend(page.b, [("Enviar", T.C_NET, False), ("Receber", C_NET_R, True)])
+        set_legend(page.b, [("Enviar", T.C_NET, False), ("Receber", T.C_NET_R, True)])
         page.g = g
         for i, (k, l) in enumerate((("sent", "Enviar"), ("recv", "Receber"))):
             page.add_stat(k, l, 0, i)
@@ -453,9 +445,9 @@ class PerformanceTab(QWidget):
         free = getattr(m, "free", 0)
         inuse = max(0, used - dirty)
         self.comp.set_parts([
-            (inuse / t, "#5d4a85", f"Em uso: {fmt_bytes(inuse)}"),
-            (dirty / t, "#7a5ca8", f"Modificada: {fmt_bytes(dirty)}"),
-            (max(0, m.available - free) / t, "#463d66", f"Em espera / cache: {fmt_bytes(max(0, m.available - free))}"),
+            (inuse / t, T.C_MEM_PARTS[0], f"Em uso: {fmt_bytes(inuse)}"),
+            (dirty / t, T.C_MEM_PARTS[1], f"Modificada: {fmt_bytes(dirty)}"),
+            (max(0, m.available - free) / t, T.C_MEM_PARTS[2], f"Em espera / cache: {fmt_bytes(max(0, m.available - free))}"),
             (free / t, T.BG_PANEL, f"Livre: {fmt_bytes(free)}"),
         ])
         # Discos

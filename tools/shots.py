@@ -10,7 +10,7 @@ QCoreApplication.setOrganizationName("TaskScopeTest"); QCoreApplication.setAppli
 app = QApplication(sys.argv); app.setStyle("Fusion")
 from taskscope.ui import icons, theme
 from taskscope.ui.window import MainWindow
-icons.setup_icon_theme(); app.setStyleSheet(theme.build_qss())
+icons.setup_icon_theme(); theme.install(app, os.environ.get("TASKSCOPE_THEME", "dark"))
 w = MainWindow(); w.resize(1360, 820); w.show(); w.show_page(0)
 seq = [(0, "processes"), (1, "performance"), (2, "startup"), (3, "users"),
        (4, "details"), (5, "services"), (6, "settings")]

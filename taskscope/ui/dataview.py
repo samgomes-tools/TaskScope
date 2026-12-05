@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QHeaderView, QLabel, QMenu, QS
                                QStyledItemDelegate, QTreeView)
 
 from .common import heat
+from . import theme as T
 
 
 @dataclass
@@ -43,13 +44,15 @@ class Node:
     row: int = 0
 
 
-STATUS_COLORS = [("Suspenso", "#ffcf6b"), ("Eficiência", "#a4d007"), ("Zumbi", "#ff6b6b"),
-                 ("Falhou", "#ff6b6b"), ("Aguardando E/S", "#ffcf6b"), ("Em execução", "#a4d007"),
-                 ("Desabilitado", "#8f98a0"), ("Habilitado", "#a4d007")]
+def status_colors() -> list[tuple[str, str]]:
+    """Palavra do status → cor (positiva/neutra/negativa do esquema de cores do KDE)."""
+    return [("Suspenso", T.WARN), ("Eficiência", T.GREEN), ("Zumbi", T.ERROR),
+            ("Falhou", T.ERROR), ("Aguardando E/S", T.WARN), ("Em execução", T.GREEN),
+            ("Desabilitado", T.TEXT_DIM), ("Habilitado", T.GREEN)]
 
 
 class SelectionAwareDelegate(QStyledItemDelegate):
-    """Linha selecionada: um único gradiente azul contínuo na linha inteira (sem o fundo de carga)."""
+    """Linha selecionada: uma única cor de seleção contínua na linha inteira (sem o fundo de carga)."""
 
     def initStyleOption(self, option, index):
         super().initStyleOption(option, index)
@@ -115,7 +118,7 @@ class TreeModel(QAbstractItemModel):
         col = self.columns[section]
         if role == Qt.DisplayRole:
             extra = self.header_extra.get(col.key)
-            title = col.title.upper()
+            title = col.title
             return f"{extra}\n{title}" if extra else title
         if role == Qt.TextAlignmentRole:
             return int((Qt.AlignRight if col.align == "right" else Qt.AlignLeft) | Qt.AlignVCenter)
@@ -133,7 +136,7 @@ class TreeModel(QAbstractItemModel):
 
     def _consts(self):
         if TreeModel._BOLD is None:
-            TreeModel._GROUP_FG = QColor("#66c0f4")
+            TreeModel._GROUP_FG = QColor(T.LINK)
             from . import theme
             f = QFont()
             f.setPointSizeF(theme.LIST_PT)
@@ -177,7 +180,7 @@ class TreeModel(QAbstractItemModel):
         if role == Qt.ForegroundRole:
             if self.columns[c].key == "status" and n.kind != "group":
                 txt = n.values.get("status") or ""
-                for word, col in STATUS_COLORS:
+                for word, col in status_colors():
                     if word in txt:
                         qc = TreeModel._colors.get(col)
                         if qc is None:
@@ -335,15 +338,14 @@ class DataView(QTreeView):
                 if i and self.columnWidth(i) < c.width:
                     self.setColumnWidth(i, c.width)
         s.setValue(f"layoutrev/{self.name}", 2)
-        # Nenhuma coluna mais estreita que o título (em maiúsculas e negrito)
+        # Nenhuma coluna mais estreita que o título
         from PySide6.QtGui import QFont, QFontMetrics
         f = QFont(self.header().font())
         from . import theme
-        f.setPointSizeF(max(8.0, theme.LIST_PT - 2) + 0.5)
-        f.setBold(True)
+        f.setPointSizeF(max(8.0, theme.LIST_PT - 1) + 0.5)
         fm = QFontMetrics(f)
         for i, c in enumerate(self.columns):
-            need = fm.horizontalAdvance(c.title.upper()) + 26
+            need = fm.horizontalAdvance(c.title) + 26
             if self.columnWidth(i) < need:
                 self.setColumnWidth(i, need)
 

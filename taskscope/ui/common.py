@@ -14,15 +14,22 @@ from ..core import actions as A
 from ..core.util import open_path
 from . import icons
 from .kit import ask, btn, message
+from . import theme as T
 
 
 def button(text: str, kind: str = "", icon_name: str = "", tip: str = "") -> QPushButton:
     kind = {"red": "danger", "flat": "tool"}.get(kind, kind)
     b = btn(text, kind, tip=tip)
     if icon_name:
-        color = "#ffffff" if kind in ("green", "blue", "danger") else "#66c0f4" if not kind else "#c7d5e0"
-        b.setIcon(icons.icon(icon_name, color, 16))
+        set_button_icon(b, icon_name)
     return b
+
+
+def set_button_icon(b: QPushButton, icon_name: str) -> None:
+    """Ícone do botão na cor certa para o tipo (texto normal, ou branco sobre destaque/negativo)."""
+    b.setProperty("icon_name", icon_name)
+    if hasattr(b, "refresh_icon"):
+        b.refresh_icon()
 
 
 class PageHeader(QFrame):
@@ -88,13 +95,17 @@ def page(widget: QWidget, title: str, subtitle: str = ""):
 
 
 class WarnBand(QFrame):
-    """Faixa de aviso amarela com botão verde à direita."""
+    """Faixa de aviso no estilo do KMessageWidget do KDE (contorno na cor de aviso, botão à direita)."""
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setObjectName("WarnBand")
         lay = QHBoxLayout(self)
-        lay.setContentsMargins(18, 6, 12, 6)
+        lay.setContentsMargins(12, 6, 8, 6)
+        lay.setSpacing(10)
+        self.icon = QLabel()
+        self.icon.setPixmap(icons.icon("info", T.WARN, 18).pixmap(18, 18))
+        lay.addWidget(self.icon, 0, Qt.AlignTop)
         self.label = QLabel("")
         self.label.setWordWrap(True)
         lay.addWidget(self.label, 1)
@@ -104,7 +115,7 @@ class WarnBand(QFrame):
         self.hide()
 
     def show_message(self, text: str, button_text: str = "", slot=None) -> None:
-        self.label.setText("⚠  " + text)
+        self.label.setText(text)
         if self._slot:
             try:
                 self.button.clicked.disconnect(self._slot)
@@ -112,7 +123,7 @@ class WarnBand(QFrame):
                 pass
         self._slot = slot
         self.button.setVisible(bool(button_text))
-        self.button.setText(button_text.upper())
+        self.button.setText(button_text)
         if slot:
             self.button.clicked.connect(slot)
         self.show()
@@ -175,7 +186,7 @@ def process_menu(win, pids: list[int], primary: int, label: str = "", is_group: 
     wa.setEnabled(False)
     m.addAction(wa)
     m.addSeparator()
-    RED, BLUE, GREEN, GRAY = "#ff6b6b", "#66c0f4", "#a4d007", "#c7d5e0"
+    RED, BLUE, GREEN, GRAY = T.ERROR, T.TEXT, T.GREEN, T.TEXT
     a = m.addAction(icons.icon("end", RED, 16), "Finalizar tarefa")
     a.setShortcut(QKeySequence("Del"))
     a.setShortcutVisibleInContextMenu(True)
@@ -198,7 +209,7 @@ def process_menu(win, pids: list[int], primary: int, label: str = "", is_group: 
         a = m.addAction(icons.icon("play", GREEN, 16), "Retomar processo")
         a.triggered.connect(do(A.resume, alive))
     else:
-        a = m.addAction(icons.icon("pause", "#ffcf6b", 16), "Suspender processo")
+        a = m.addAction(icons.icon("pause", T.WARN, 16), "Suspender processo")
         a.triggered.connect(do(A.suspend, alive))
     pm = m.addMenu(icons.icon("prio", BLUE, 16), "Definir prioridade")
     cur = A.priority_label(nice)
@@ -217,20 +228,20 @@ def process_menu(win, pids: list[int], primary: int, label: str = "", is_group: 
         a = m.addAction(icons.icon("save", GRAY, 16), "Criar arquivo de despejo")
         a.triggered.connect(lambda: _dump(win, primary))
     if not is_group or len(alive) == 1:
-        a = m.addAction(icons.icon("details", "#66c0f4", 16), "Ir para detalhes")
+        a = m.addAction(icons.icon("details", T.TEXT, 16), "Ir para detalhes")
         a.triggered.connect(lambda: win.goto_details(primary))
     unit, user = A.systemd_unit_of(primary)
     if unit:
         a = m.addAction(icons.icon("services", BLUE, 16), f"Ir para o serviço ({unit})")
         a.triggered.connect(lambda: win.goto_service(unit, user))
-    a = m.addAction(icons.icon("folder", "#66c0f4", 16), "Abrir local do arquivo")
+    a = m.addAction(icons.icon("folder", T.TEXT, 16), "Abrir local do arquivo")
     a.setEnabled(bool(exe))
     a.triggered.connect(lambda: open_path(os.path.dirname(exe)))
-    a = m.addAction(icons.icon("search", "#66c0f4", 16), "Pesquisar online")
+    a = m.addAction(icons.icon("search", T.TEXT, 16), "Pesquisar online")
     a.triggered.connect(lambda: open_path("https://duckduckgo.com/?q=" +
                                           urllib.parse.quote(f"{name} linux processo")))
     m.addSeparator()
-    a = m.addAction(icons.icon("info", "#66c0f4", 16), "Propriedades")
+    a = m.addAction(icons.icon("info", T.TEXT, 16), "Propriedades")
     a.triggered.connect(lambda: win.open_properties(primary))
     if not alive:
         for act in m.actions():
@@ -255,22 +266,22 @@ _HEAT: dict[int, object] = {}
 
 
 def heat(value: float, scale: float):
-    """Cor de fundo pela carga (azul → âmbar), em 50 faixas pré-calculadas."""
+    """Cor de fundo pela carga (cor de destaque → laranja), em 50 faixas pré-calculadas."""
     t = max(0.0, min(1.0, (value or 0) / scale)) if scale else 0
     if t <= 0.002:
         return None
     step = int(t * 50)
-    c = _HEAT.get(step)
+    c = _HEAT.get((T.ACCENT, step))
     if c is None:
         from PySide6.QtGui import QColor
         tt = step / 50
         if tt < 0.6:
-            c = QColor(102, 192, 244)
-            c.setAlpha(int(22 + tt * 140))
+            c = QColor(T.ACCENT)
+            c.setAlpha(int(18 + tt * 120))
         else:
-            c = QColor(229, 154, 60)
-            c.setAlpha(int(60 + (tt - 0.6) * 200))
-        _HEAT[step] = c
+            c = QColor(T.C_NET)
+            c.setAlpha(int(50 + (tt - 0.6) * 190))
+        _HEAT[(T.ACCENT, step)] = c
     return c
 
 

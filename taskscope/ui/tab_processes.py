@@ -13,6 +13,7 @@ from . import icons
 from .common import button, confirm, page, process_menu, show_errors
 from .side import ProcessSide, fit_side
 from .dataview import Column, DataView, Node
+from . import theme as T
 
 STATUS = {"stopped": "Suspenso", "zombie": "Zumbi", "disk-sleep": "Aguardando E/S",
           "tracing-stop": "Depurando", "dead": "Encerrado"}
@@ -98,7 +99,7 @@ class ProcessesTab(QWidget):
         return Node(key=f"p{p.pid}", name=p.name, values=v, kind="proc", pids=[p.pid],
                     icon=proc_icon(p),
                     search=f"{p.name} {p.pid} {' '.join(p.cmdline[:2])}".lower(),
-                    color="#e5b143" if p.status == "stopped" else "")
+                    color=T.WARN if p.status == "stopped" else "")
 
     def _by_name(self, procs, kind_label: str, prefix: str) -> list[Node]:
         names = defaultdict(list)
@@ -159,7 +160,7 @@ class ProcessesTab(QWidget):
                     kv["type"] = "Kernel"
                     children.append(Node(key="k:all", name=f"Threads do kernel ({len(kernel)})",
                                          values=kv, kind="app", pids=[],
-                                         icon=icons.icon("cog", "#3d4c5e", 16),
+                                         icon=icons.icon("cog", T.TEXT_FAINT, 16),
                                          children=[self._leaf(p, "Kernel") for p in kernel],
                                          search="kernel kworker"))
                 n_items = len(children)

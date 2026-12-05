@@ -15,6 +15,7 @@ from ..core.util import fmt_bytes, fmt_duration
 from .common import button, show_errors
 from .kit import ScopeDialog
 from . import icons
+from . import theme as T
 
 
 def _table(headers: list[str], rows: list[list]) -> QTableWidget:
@@ -48,7 +49,7 @@ class ProcessProperties(ScopeDialog):
                 self._build(p, lay)
         except psutil.NoSuchProcess:
             lay.addWidget(QLabel("O processo não existe mais."))
-        self.add_button("FECHAR", "cancel", self.accept)
+        self.add_button("Fechar", "cancel", self.accept)
 
     @staticmethod
     def _safe(fn, default="Acesso negado"):
@@ -64,10 +65,10 @@ class ProcessProperties(ScopeDialog):
         s = self._safe
         head = QHBoxLayout()
         ic = QLabel()
-        ic.setPixmap(icons.icon("app", "#66c0f4", 40).pixmap(40, 40))
+        ic.setPixmap(icons.icon("app", T.ACCENT, 40).pixmap(40, 40))
         head.addWidget(ic)
-        t = QLabel(f"<b style='font-size:14pt;color:#fff'>{s(p.name)}</b><br>"
-                   f"<span style='color:#8f98a0'>{s(p.exe, '')}</span>")
+        t = QLabel(f"<b style='font-size:14pt;color:{T.TEXT}'>{s(p.name)}</b><br>"
+                   f"<span style='color:{T.TEXT_DIM}'>{s(p.exe, '')}</span>")
         t.setTextInteractionFlags(Qt.TextSelectableByMouse)
         head.addWidget(t, 1)
         lay.addLayout(head)
@@ -110,7 +111,7 @@ class ProcessProperties(ScopeDialog):
             lab = QLabel(str(v))
             lab.setWordWrap(True)
             lab.setTextInteractionFlags(Qt.TextSelectableByMouse)
-            f.addRow(QLabel(f"<span style='color:#8f98a0'>{k}</span>"), lab)
+            f.addRow(QLabel(f"<span style='color:{T.TEXT_DIM}'>{k}</span>"), lab)
         tabs.addTab(g, "Geral")
 
         # Memória
@@ -123,11 +124,11 @@ class ProcessProperties(ScopeDialog):
         if mi and not isinstance(mi, str):
             for k, v in (("Conjunto de trabalho (RSS)", mi.rss), ("Memória virtual", mi.vms),
                          ("Compartilhada", mi.shared), ("Código", mi.text), ("Dados + pilha", mi.data)):
-                mf.addRow(QLabel(f"<span style='color:#8f98a0'>{k}</span>"), QLabel(fmt_bytes(v)))
+                mf.addRow(QLabel(f"<span style='color:{T.TEXT_DIM}'>{k}</span>"), QLabel(fmt_bytes(v)))
         if full and not isinstance(full, str):
             for k, v in (("Privada (USS)", full.uss), ("Proporcional (PSS)", full.pss),
                          ("Em swap", full.swap)):
-                mf.addRow(QLabel(f"<span style='color:#8f98a0'>{k}</span>"), QLabel(fmt_bytes(v)))
+                mf.addRow(QLabel(f"<span style='color:{T.TEXT_DIM}'>{k}</span>"), QLabel(fmt_bytes(v)))
         tabs.addTab(mw, "Memória")
 
         # Threads (com o ponto de espera, como "Analisar cadeia de espera")
@@ -209,7 +210,7 @@ class AffinityDialog(ScopeDialog):
         lay.addLayout(grid)
         self.all.toggled.connect(lambda on: [b.setChecked(on) for b in self.boxes])
         self.add_cancel()
-        self.add_button("APLICAR", "blue", self._apply)
+        self.add_button("Aplicar", "blue", self._apply)
 
     def _sync(self):
         self.all.blockSignals(True)
@@ -243,7 +244,7 @@ class RunTaskDialog(ScopeDialog):
         self.admin = QCheckBox("Criar esta tarefa com privilégios administrativos")
         lay.addWidget(self.admin)
         self.add_cancel()
-        self.add_button("EXECUTAR", "green", self._run).setDefault(True)
+        self.add_button("Executar", "green", self._run).setDefault(True)
         self.cmd.returnPressed.connect(self._run)
 
     def _browse(self):
@@ -279,7 +280,7 @@ class AddStartupDialog(ScopeDialog):
         f.addRow("Descrição:", self.comment)
         lay.addLayout(f)
         self.add_cancel()
-        self.add_button("ADICIONAR", "green", self._ok)
+        self.add_button("Adicionar", "green", self._ok)
 
     def _browse(self):
         f, _ = QFileDialog.getOpenFileName(self, "Programa", "/usr/bin")
@@ -303,7 +304,7 @@ class TextDialog(ScopeDialog):
         t.setReadOnly(True)
         t.setObjectName("Console")
         self.body.addWidget(t, 1)
-        self.add_button("FECHAR", "cancel", self.accept)
+        self.add_button("Fechar", "cancel", self.accept)
 
 
 class DiagnosticsDialog(ScopeDialog):
@@ -340,7 +341,7 @@ class DiagnosticsDialog(ScopeDialog):
 
         def table(headers, rows, colors, stretch_col):
             t = QTableWidget(len(rows), len(headers))
-            t.setHorizontalHeaderLabels([h.upper() for h in headers])
+            t.setHorizontalHeaderLabels(list(headers))
             t.verticalHeader().hide()
             t.setAlternatingRowColors(True)
             t.setEditTriggers(QAbstractItemView.NoEditTriggers)
@@ -368,7 +369,7 @@ class DiagnosticsDialog(ScopeDialog):
             return t
 
         # Sistema
-        section("SISTEMA")
+        section("Sistema")
         grid = QGridLayout()
         grid.setHorizontalSpacing(18)
         grid.setVerticalSpacing(3)
@@ -384,26 +385,26 @@ class DiagnosticsDialog(ScopeDialog):
         lay.addLayout(grid)
 
         # Dependências
-        section("DEPENDÊNCIAS")
+        section("Dependências")
         rows, colors = [], []
         for d in report.deps:
             rows.append(["✔" if d.ok else "✖", d.name, d.level, d.package if not d.ok else "—",
                          d.purpose + (f" — {d.note}" if d.note else "")])
-            colors.append("#a4d007" if d.ok else "#ff6b6b" if d.level == ESSENCIAL else
-                          "#8f98a0" if d.level == OPCIONAL else "#ffcf6b")
+            colors.append(T.GREEN if d.ok else T.ERROR if d.level == ESSENCIAL else
+                          T.TEXT_DIM if d.level == OPCIONAL else T.WARN)
         lay.addWidget(table(["", "Programa", "Nível", "Pacote", "Para que serve"], rows, colors, 4))
 
         # Hardware
-        section("SENSORES E HARDWARE")
+        section("Sensores e hardware")
         rows = [["✔" if ok else "—", k, v] for k, ok, v in report.hardware]
-        colors = ["#a4d007" if ok else "#ffcf6b" for _k, ok, _v in report.hardware]
+        colors = [T.GREEN if ok else T.WARN for _k, ok, _v in report.hardware]
         lay.addWidget(table(["", "Item", "Situação"], rows, colors, 2))
 
         # Instalação
-        section("INSTALAR O QUE FALTA")
+        section("Instalar o que falta")
         cmd = report.install_command()
-        distro = QLabel(f"Distribuição detectada: <b style='color:#fff'>{report.distro_name}</b> "
-                        f"· gerenciador de pacotes: <b style='color:#fff'>{report.manager}</b>")
+        distro = QLabel(f"Distribuição detectada: <b style='color:{T.TEXT}'>{report.distro_name}</b> "
+                        f"· gerenciador de pacotes: <b style='color:{T.TEXT}'>{report.manager}</b>")
         lay.addWidget(distro)
         self.proc = None
         if cmd:
@@ -415,7 +416,7 @@ class DiagnosticsDialog(ScopeDialog):
             copy_b = button("Copiar comando", "", "", "Copia o comando para colar no terminal")
             copy_b.clicked.connect(lambda: (QApplication.clipboard().setText(cmd), self._toast("Comando copiado.")))
             row.addWidget(copy_b)
-            self.install_b = button("INSTALAR AGORA", "green", "",
+            self.install_b = button("Instalar agora", "green", "",
                                     "Instala os pacotes que faltam (pede a senha de administrador)")
             self.install_b.clicked.connect(self._install)
             row.addWidget(self.install_b)
@@ -431,7 +432,7 @@ class DiagnosticsDialog(ScopeDialog):
             self.recheck_b.hide()
         else:
             ok = QLabel("✓  Nada faltando.")
-            ok.setStyleSheet("color: #a4d007; font-weight: 600;")
+            ok.setStyleSheet(f"color: {T.GREEN}; font-weight: 600;")
             lay.addWidget(ok)
         lay.addStretch(1)
         area.setWidget(inner)
@@ -459,7 +460,7 @@ class DiagnosticsDialog(ScopeDialog):
         if not ask(self, "Instalar dependências",
                    f"Instalar {pk} com o {rep.manager}?\n\nSerá pedida a senha de administrador. "
                    f"A instalação usa o gerenciador de pacotes da sua distribuição ({rep.distro_name}).",
-                   "INSTALAR"):
+                   "Instalar"):
             return
         script = rep.install_script()
         if not rep.gui_auth_available():
@@ -498,7 +499,7 @@ class DiagnosticsDialog(ScopeDialog):
         self.console.show()
 
     def _install_done(self, code, _status=None):
-        self.install_b.setText("INSTALAR AGORA")
+        self.install_b.setText("Instalar agora")
         self.install_b.setEnabled(True)
         if code == 0:
             self.console.appendPlainText("\n✓ Instalação concluída.")

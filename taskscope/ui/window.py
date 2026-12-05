@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import time
 
-from PySide6.QtCore import QMetaObject, QObject, QSettings, Qt, QThread, QTimer, Signal, Slot
+from PySide6.QtCore import QMetaObject, QObject, QSettings, QSize, Qt, QThread, QTimer, Signal, Slot
 from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (QApplication, QProgressBar, QGridLayout, QButtonGroup, QCheckBox, QComboBox, QFormLayout, QFrame, QHBoxLayout,
                                QLabel, QLineEdit, QMainWindow, QPushButton, QStackedWidget,
@@ -38,11 +38,12 @@ class Settings:
         self.show_system_users = s.value("show_system_users", "false") == "true"
         self.gpu_per_process = s.value("gpu_per_process", "true") == "true"
         self.net_per_process = s.value("net_per_process", "true") == "true"
-        self.list_pt = float(s.value("list_pt", 11.0))
+        self.list_pt = float(s.value("list_pt", 10.0))
+        self.theme = str(s.value("theme", "system"))
 
     def save(self):
         s = QSettings()
-        for k in ("speed", "start_page", "list_pt"):
+        for k in ("speed", "start_page", "list_pt", "theme"):
             s.setValue(k, getattr(self, k))
         for k in ("always_on_top", "confirm_end", "show_kernel", "show_system_users",
                   "gpu_per_process", "net_per_process"):
@@ -96,16 +97,65 @@ class SettingsTab(QWidget):
         super().__init__()
         self.win = win
         st = win.settings
-        _head, lay = page(self, "Configurações")
-        sec = QLabel("ATUALIZAÇÃO E EXIBIÇÃO")
-        sec.setObjectName("SectionLabel")
-        lay.addWidget(sec)
-        card = QFrame()
-        card.setObjectName("Card")
-        f = QFormLayout(card)
-        f.setContentsMargins(18, 16, 18, 16)
-        f.setVerticalSpacing(12)
-        f.setLabelAlignment(Qt.AlignRight)
+        _head, outer = page(self, "Configurações")
+        # Conteúdo centralizado e com largura limitada, como nos módulos das Configurações do Plasma
+        from PySide6.QtWidgets import QScrollArea
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.NoFrame)
+        holder = QWidget()
+        hl = QHBoxLayout(holder)
+        hl.setContentsMargins(0, 4, 0, 12)
+        col = QWidget()
+        col.setMaximumWidth(780)
+        lay = QVBoxLayout(col)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(8)
+        hl.addStretch(1)
+        hl.addWidget(col, 100)
+        hl.addStretch(1)
+        scroll.setWidget(holder)
+        outer.addWidget(scroll, 1)
+
+        forms: list[QFormLayout] = []
+
+        def section(title: str) -> QFormLayout:
+            sec = QLabel(title)
+            sec.setObjectName("SectionLabel")
+            lay.addWidget(sec)
+            card = QFrame()
+            card.setObjectName("Card")
+            f = QFormLayout(card)
+            f.setContentsMargins(20, 16, 20, 16)
+            f.setHorizontalSpacing(14)
+            f.setVerticalSpacing(10)
+            f.setLabelAlignment(Qt.AlignRight | Qt.AlignVCenter)
+            f.setFieldGrowthPolicy(QFormLayout.FieldsStayAtSizeHint)
+            lay.addWidget(card)
+            lay.addSpacing(8)
+            forms.append(f)
+            return f
+
+        f = section("Aparência")
+        self.theme = QComboBox()
+        for key, label in T.THEMES:
+            self.theme.addItem(label, key)
+        self.theme.setCurrentIndex(max(0, self.theme.findData(st.theme)))
+        self.theme.currentIndexChanged.connect(lambda i: win.set_theme(self.theme.itemData(i)))
+        f.addRow("Tema:", self.theme)
+        src = QLabel(f"Em uso: {T.SOURCE}" + (" (lido de ~/.config/kdeglobals)" if T.SOURCE.startswith("Esquema")
+                                              else ""))
+        src.setProperty("kind", "dim")
+        f.addRow("", src)
+        self.font_size = QComboBox()
+        sizes = [("Pequena (9 pt)", 9.0), ("Padrão do KDE (10 pt)", 10.0), ("Média (11 pt)", 11.0),
+                 ("Grande (12 pt)", 12.0), ("Muito grande (13 pt)", 13.0)]
+        for label, v in sizes:
+            self.font_size.addItem(label, v)
+        self.font_size.setCurrentIndex(next((i for i, (_l, v) in enumerate(sizes) if v == st.list_pt), 1))
+        self.font_size.currentIndexChanged.connect(lambda i: win.set_list_font(sizes[i][1]))
+        f.addRow("Tamanho da fonte das listas:", self.font_size)
+        f = section("Atualização e comportamento")
         self.speed = QComboBox()
         for label, v in SPEEDS:
             self.speed.addItem(label, v)
@@ -118,14 +168,6 @@ class SettingsTab(QWidget):
         self.page.setCurrentIndex(st.start_page)
         self.page.currentIndexChanged.connect(lambda i: self._set("start_page", i))
         f.addRow("Página inicial padrão:", self.page)
-        self.font_size = QComboBox()
-        sizes = [("Pequena (10 pt)", 10.0), ("Média (11 pt)", 11.0), ("Grande (12 pt)", 12.0),
-                 ("Muito grande (13 pt)", 13.0)]
-        for label, v in sizes:
-            self.font_size.addItem(label, v)
-        self.font_size.setCurrentIndex(next((i for i, (_l, v) in enumerate(sizes) if v == st.list_pt), 1))
-        self.font_size.currentIndexChanged.connect(lambda i: win.set_list_font(sizes[i][1]))
-        f.addRow("Tamanho da fonte das listas:", self.font_size)
 
         def chk(text, attr, cb=None):
             c = QCheckBox(text)
@@ -140,16 +182,32 @@ class SettingsTab(QWidget):
             lambda on: setattr(win.sampler, "gpu_per_process", on))
         chk("Medir uso de rede por processo (conexões TCP)", "net_per_process",
             lambda on: setattr(win.sampler, "net_per_process", on))
-        lay.addWidget(card)
-        sec2 = QLabel("SOBRE")
+        # Mesma largura de rótulo em todas as seções: os campos ficam alinhados numa coluna só
+        labels = [f.itemAt(r, QFormLayout.LabelRole).widget() for f in forms for r in range(f.rowCount())
+                  if f.itemAt(r, QFormLayout.LabelRole) is not None]
+        width = max((lab.sizeHint().width() for lab in labels if lab is not None), default=0)
+        for lab in labels:
+            if lab is not None:
+                lab.setMinimumWidth(width)
+                lab.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+        for combo in (self.theme, self.font_size, self.speed, self.page):
+            combo.setMinimumWidth(260)
+        sec2 = QLabel("Sobre")
         sec2.setObjectName("SectionLabel")
-        lay.addSpacing(6)
         lay.addWidget(sec2)
         about = QFrame()
         about.setObjectName("Card")
         al = QVBoxLayout(about)
         al.setContentsMargins(18, 14, 18, 14)
-        al.addWidget(QLabel(f"<b style='color:#fff;font-size:12pt'>TaskScope {__version__}</b>"))
+        top = QHBoxLayout()
+        top.setSpacing(12)
+        logo = QLabel()
+        logo.setPixmap(icons.app_icon().pixmap(40, 40))
+        top.addWidget(logo)
+        name = QLabel(f"<span style='font-size:13pt'>TaskScope</span> "
+                      f"<span style='color:{T.TEXT_DIM}'>{__version__}</span>")
+        top.addWidget(name, 1)
+        al.addLayout(top)
         al.addWidget(QLabel("Gerenciador de tarefas para Linux — por Samuel Gomes"))
         hint = QLabel("Dica: para abrir com Ctrl+Shift+Esc, crie um atalho global nas configurações "
                       "do seu ambiente (no KDE: Configurações do sistema → Atalhos → Adicionar comando) "
@@ -163,6 +221,9 @@ class SettingsTab(QWidget):
     def _set(self, attr, value):
         setattr(self.win.settings, attr, value)
         self.win.settings.save()
+
+
+_WINDOWS: list = []     # mantém viva a janela recriada ao trocar de tema
 
 
 class MainWindow(QMainWindow):
@@ -194,10 +255,10 @@ class MainWindow(QMainWindow):
         root.addLayout(body, 1)
         self.sidebar = QFrame()
         self.sidebar.setObjectName("SideBar")
-        self.sidebar.setFixedWidth(205)
+        self.sidebar.setFixedWidth(214)
         sl = QVBoxLayout(self.sidebar)
-        sl.setContentsMargins(0, 10, 0, 8)
-        sl.setSpacing(0)
+        sl.setContentsMargins(8, 8, 8, 8)
+        sl.setSpacing(2)
         body.addWidget(self.sidebar)
         self.stack = QStackedWidget()
         body.addWidget(self.stack, 1)
@@ -214,8 +275,9 @@ class MainWindow(QMainWindow):
         self.nav = QButtonGroup(self)
         self.nav_buttons = []
         for i, (ic, label) in enumerate(PAGES):
-            b = QPushButton("   " + label)
-            b.setIcon(icons.icon(ic, "#dcdedf", 20))
+            b = QPushButton("  " + label)
+            b.setIcon(icons.icon(ic, T.TEXT, 18))
+            b.setIconSize(QSize(18, 18))
             b.setCheckable(True)
             b.setCursor(Qt.PointingHandCursor)
             b.setToolTip(f"{label} (Ctrl+{i + 1})")
@@ -224,6 +286,9 @@ class MainWindow(QMainWindow):
             self.stack.addWidget(self.pages[i])
             self.nav_buttons.append(b)
         sl.addStretch(1)
+        cap = QLabel("Resumo")
+        cap.setObjectName("SideCaption")
+        sl.addWidget(cap)
         sl.addWidget(self._nav_stats())
         self.nav.addButton(self.settings_btn, len(PAGES))
         self.stack.addWidget(self.settings_tab)
@@ -260,14 +325,15 @@ class MainWindow(QMainWindow):
     def _topbar(self) -> QWidget:
         bar = QFrame()
         bar.setObjectName("Header")
-        bar.setFixedHeight(58)
+        bar.setFixedHeight(48)
         lay = QHBoxLayout(bar)
-        lay.setContentsMargins(16, 0, 14, 0)
-        lay.setSpacing(10)
+        lay.setContentsMargins(14, 0, 8, 0)
+        lay.setSpacing(6)
         logo = QLabel()
-        logo.setPixmap(icons.app_icon().pixmap(34, 34))
+        logo.setPixmap(icons.app_icon().pixmap(26, 26))
         lay.addWidget(logo)
-        t = QLabel("TASKSCOPE")
+        lay.addSpacing(4)
+        t = QLabel("TaskScope")
         t.setObjectName("AppName")
         lay.addWidget(t)
         lay.addSpacing(24)
@@ -281,20 +347,21 @@ class MainWindow(QMainWindow):
         lay.addStretch(1)
         lay.addWidget(self.search, 2)
         lay.addStretch(1)
-        self.admin_pill = btn("🛡 ADMINISTRADOR", "pill", tip="Privilégios de administrador ativos nesta sessão")
+        self.admin_pill = btn("Administrador", "pill", tip="Privilégios de administrador ativos nesta sessão")
         self.admin_pill.setProperty("state", "warn")
         self.admin_pill.hide()
         lay.addWidget(self.admin_pill)
+        self.admin_pill.setIcon(icons.icon("shield", T.WARN, 14))
         self.diag_btn = QPushButton("  Diagnóstico")
         self.diag_btn.setObjectName("DiagBtn")
-        self.diag_btn.setIcon(icons.icon("info", "#c7d5e0", 18))
+        self.diag_btn.setIcon(icons.icon("info", T.TEXT, 16))
         self.diag_btn.setCursor(Qt.PointingHandCursor)
         self.diag_btn.setToolTip("Verificar dependências, sensores e o que falta no sistema")
         self.diag_btn.clicked.connect(self.open_diagnostics)
         lay.addWidget(self.diag_btn)
         self.settings_btn = QPushButton("  Configurações")
         self.settings_btn.setObjectName("SettingsBtn")
-        self.settings_btn.setIcon(icons.icon("settings", "#c7d5e0", 18))
+        self.settings_btn.setIcon(icons.icon("settings", T.TEXT, 16))
         self.settings_btn.setCheckable(True)
         self.settings_btn.setCursor(Qt.PointingHandCursor)
         self.settings_btn.setToolTip(f"Configurações (Ctrl+{len(PAGES) + 1})")
@@ -307,16 +374,18 @@ class MainWindow(QMainWindow):
         box = QFrame()
         box.setObjectName("NavStats")
         lay = QVBoxLayout(box)
-        lay.setContentsMargins(18, 10, 16, 10)
-        lay.setSpacing(7)
+        lay.setContentsMargins(6, 6, 6, 8)
+        lay.setSpacing(2)
         self.nav_rows = {}
-        for key, name, dev in (("cpu", "CPU", "cpu"), ("mem", "MEMÓRIA", "mem"), ("disk", "DISCO", "disk"),
-                               ("net", "REDE", "net"), ("gpu", "GPU", "gpu")):
+        for key, name, dev in (("cpu", "CPU", "cpu"), ("mem", "Memória", "mem"), ("disk", "Disco", "disk"),
+                               ("net", "Rede", "net"), ("gpu", "GPU", "gpu")):
             row = QWidget()
+            row.setObjectName("NavStatRow")
+            row.setAttribute(Qt.WA_StyledBackground, True)
             row.setCursor(Qt.PointingHandCursor)
-            row.setToolTip(f"Abrir {name.capitalize()} em Desempenho")
+            row.setToolTip(f"Abrir {name} em Desempenho")
             rl = QGridLayout(row)
-            rl.setContentsMargins(0, 0, 0, 0)
+            rl.setContentsMargins(6, 4, 6, 4)
             rl.setHorizontalSpacing(6)
             rl.setVerticalSpacing(3)
             nl = QLabel(name)
@@ -337,6 +406,7 @@ class MainWindow(QMainWindow):
             self.nav_rows[key] = (row, bar, vl)
         self.nav_foot = QLabel("")
         self.nav_foot.setObjectName("NavStatFoot")
+        self.nav_foot.setContentsMargins(6, 4, 6, 0)
         lay.addWidget(self.nav_foot)
         return box
 
@@ -371,12 +441,12 @@ class MainWindow(QMainWindow):
         n, sev = rep.problems, rep.severity
         if n:
             self.diag_btn.setText(f"  Diagnóstico ({n})")
-            self.diag_btn.setIcon(icons.icon("info", "#ff6b6b" if sev == "error" else "#ffcf6b", 18))
+            self.diag_btn.setIcon(icons.icon("info", T.ERROR if sev == "error" else T.WARN, 16))
             falta = "\n".join(f"• {d.name} — {d.purpose}" for d in rep.missing if d.level != "Opcional")
             self.diag_btn.setToolTip(f"Falta no sistema:\n{falta}\n\nClique para ver como instalar.")
         else:
             self.diag_btn.setText("  Diagnóstico")
-            self.diag_btn.setIcon(icons.icon("info", "#c7d5e0", 18))
+            self.diag_btn.setIcon(icons.icon("info", T.TEXT, 16))
             self.diag_btn.setToolTip("Tudo certo. Clique para ver os detalhes do sistema.")
         self.diag_btn.setProperty("state", sev)
         repolish(self.diag_btn)
@@ -409,8 +479,7 @@ class MainWindow(QMainWindow):
         btn = self.nav.button(i)
         btn.setChecked(True)
         for j, (ic, _l) in enumerate(PAGES):
-            self.nav.button(j).setIcon(icons.icon(ic, T.ACCENT if j == i else "#dcdedf", 20))
-        self.settings_btn.setIcon(icons.icon("settings", "#ffffff" if i == len(PAGES) else "#c7d5e0", 18))
+            self.nav.button(j).setIcon(icons.icon(ic, T.ON_ACCENT if j == i else T.TEXT, 18))
         page = self.pages[i]
         self._sync_extras()
         searchable = page in (self.processes, self.details, self.users, self.services,
@@ -496,10 +565,31 @@ class MainWindow(QMainWindow):
         self.settings.list_pt = pt
         self.settings.save()
         TreeModel._BOLD = None
-        QApplication.instance().setStyleSheet(T.build_qss(pt))
+        T.install(QApplication.instance(), None, pt)
         for p in self.pages:
             if hasattr(p, "view"):
                 p.view.model_.layoutChanged.emit()
+
+    def set_theme(self, mode: str) -> None:
+        """Troca o tema: aplica a paleta e recria a janela (as cores ficam embutidas em ícones e gráficos)."""
+        if mode == self.settings.theme:
+            return
+        self.settings.theme = mode
+        self.settings.save()
+        from .dataview import TreeModel
+        TreeModel._BOLD = None
+        TreeModel._colors = {}
+        T.install(QApplication.instance(), mode, self.settings.list_pt)
+        geo = self.saveGeometry()
+        maximized = self.isMaximized()
+        page_i = self.stack.currentIndex()
+        w = MainWindow()                    # abre a nova antes de fechar esta (o app não pode sair)
+        w.restoreGeometry(geo)
+        w.showMaximized() if maximized else w.show()
+        w.show_page(page_i)
+        _WINDOWS[:] = [w]
+        self.close()
+        self.deleteLater()
 
     def changeEvent(self, e):
         super().changeEvent(e)

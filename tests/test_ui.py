@@ -19,7 +19,7 @@ def win():
     from taskscope.ui import icons, theme
     from taskscope.ui.window import MainWindow
     icons.setup_icon_theme()
-    app.setStyleSheet(theme.build_qss())
+    theme.install(app, "dark")
     w = MainWindow()
     w.show()
     for _ in range(3):
