@@ -364,25 +364,66 @@ class MainWindow(QMainWindow):
         self.updates.start_auto()
         s = QSettings()
         geo = s.value("geometry")
-        if geo is not None:
-            self.restoreGeometry(geo)
-        else:
-            self.resize(1280, 800)
+        if geo is None or not self.restoreGeometry(geo):
+            self._default_geometry()
+        self._fit_to_screen()
         self.show_page(min(self.settings.start_page, len(PAGES) - 1))
         if self.settings.always_on_top:
             self.set_on_top(True)
         self.paused = self.settings.speed == 0
         self._update_pill()
 
+    # ---------------------------------------------------------------- tamanho da janela
+    DEFAULT_W, DEFAULT_H = 1440, 880      # lista inteira + painel de detalhes lado a lado
+
+    def _screen_rect(self):
+        scr = self.screen() or QApplication.primaryScreen()
+        return scr.availableGeometry() if scr is not None else None
+
+    def _default_geometry(self) -> None:
+        """Primeira abertura: tamanho que mostra a lista e o painel lado a lado, cabendo na tela."""
+        r = self._screen_rect()
+        if r is None:
+            self.resize(self.DEFAULT_W, self.DEFAULT_H)
+            return
+        w = min(self.DEFAULT_W, r.width() - 40)
+        h = min(self.DEFAULT_H, r.height() - 40)
+        if r.width() < self.DEFAULT_W or r.height() < 760:
+            w, h = r.width(), r.height()      # tela pequena: usa a área toda
+        self.resize(max(w, 640), max(h, 480))
+        fr = self.frameGeometry()
+        fr.moveCenter(r.center())
+        self.move(fr.topLeft())
+
+    def _fit_to_screen(self) -> None:
+        """Nunca abre maior que a tela nem fora dela (ex.: geometria salva em outro monitor)."""
+        r = self._screen_rect()
+        if r is None or self.isMaximized():
+            return
+        w, h = min(self.width(), r.width()), min(self.height(), r.height())
+        if (w, h) != (self.width(), self.height()):
+            self.resize(w, h)
+        x = min(max(self.x(), r.left()), r.right() - w + 1)
+        y = min(max(self.y(), r.top()), r.bottom() - h + 1)
+        if (x, y) != (self.x(), self.y()):
+            self.move(x, y)
+
     # ---------------------------------------------------------------- UI
     def _build_search(self) -> None:
         """Campo de busca único; fica no cabeçalho da página atual (quando ela tem lista)."""
-        self.search = QLineEdit()
+        class SearchEdit(QLineEdit):
+            def sizeHint(self):                  # noqa: N802 — pede a largura cheia; encolhe só se faltar espaço
+                h = super().sizeHint()
+                h.setWidth(self.maximumWidth())
+                return h
+
+        self.search = SearchEdit()
         self.search.setObjectName("Search")
         self.search.setPlaceholderText("Pesquisar nome, PID ou usuário")
         self.search.addAction(icons.icon("search", T.TEXT_DIM, 16), QLineEdit.LeadingPosition)
         self.search.setClearButtonEnabled(True)
-        self.search.setFixedWidth(250)
+        self.search.setMinimumWidth(170)
+        self.search.setMaximumWidth(250)
         self.search.setToolTip("Pesquisar (Ctrl+F) — um número procura o PID exato")
         self.search.textChanged.connect(self._search)
 

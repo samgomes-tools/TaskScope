@@ -358,7 +358,7 @@ class DataView(QTreeView):
             if self.columnWidth(i) < need:
                 self.setColumnWidth(i, need)
 
-    NAME_MIN = 240
+    NAME_MIN = 200
 
     def sortByColumn(self, col: int, order=Qt.AscendingOrder) -> None:   # compatível com a API do Qt
         self.header().setSortIndicator(col, order)
@@ -406,6 +406,11 @@ class DataView(QTreeView):
         others = sum(self.columnWidth(i) for i in range(1, len(self.columns)) if not self.isColumnHidden(i))
         self.setColumnWidth(0, max(self.NAME_MIN, self.viewport().width() - others - 1))
         self._fitting = False
+
+    def required_width(self) -> int:
+        """Largura para mostrar todas as colunas visíveis sem rolagem horizontal (Nome no mínimo)."""
+        others = sum(self.columnWidth(i) for i in range(1, len(self.columns)) if not self.isColumnHidden(i))
+        return others + self.NAME_MIN + self.verticalScrollBar().sizeHint().width() + 4
 
     def auto_widths(self) -> None:
         """Volta ao ajuste automático (larguras pelo conteúdo e Nome ocupando o espaço livre)."""

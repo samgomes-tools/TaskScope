@@ -73,8 +73,9 @@ class ProcessesTab(QWidget):
         lay.addWidget(self.view, 1)
         self.side = ProcessSide(win)
         self.body_row.addWidget(self.side)
-        # Painel de detalhes sempre começa recolhido (abre pelo botão "Painel de detalhes")
-        self.side_btn.setChecked(False)
+        # Painel de detalhes ativo por padrão; some sozinho se a janela não tiver espaço para ele
+        # e para a lista inteira, e volta quando a janela cresce
+        self.side_btn.setChecked(True)
         self.side_btn.toggled.connect(self._toggle_side)
         fit_side(self)
         self.grouped = True

@@ -106,28 +106,49 @@ def test_sort_by_header_click(win):
     assert pids == sorted(pids, reverse=True)
 
 
-def test_side_panel_hidden_by_default():
-    from PySide6.QtCore import QSettings
+def test_side_panel_open_by_default_when_it_fits():
     from taskscope.ui.window import MainWindow
-    s = QSettings()
-    s.remove("sidepanel/processes")
-    s.remove("sidepanel/details")
     w = MainWindow()
     w.resize(1600, 900)
     w.show()
     QApplication.processEvents()
-    assert not w.processes.side_btn.isChecked() and not w.processes.side.isVisible()
-    assert not w.details.side_btn.isChecked() and not w.details.side.isVisible()
-    w.processes.side_btn.setChecked(True)          # o usuário abre durante a sessão
+    assert w.processes.side_btn.isChecked() and w.processes.side.isVisible()
+    assert w.details.side_btn.isChecked()
+    # sem espaço para a lista inteira + painel: o painel sai do caminho (nada fica por cima)
+    w.resize(1150, 700)
+    QApplication.processEvents()
+    assert w.processes.side_btn.isChecked() and not w.processes.side.isVisible()
+    assert w.processes.view.horizontalScrollBar().maximum() == 0
+    w.resize(1600, 900)
     QApplication.processEvents()
     assert w.processes.side.isVisible()
     w.close()
-    w2 = MainWindow()                              # ao abrir de novo, volta recolhido
-    w2.resize(1600, 900)
-    w2.show()
+
+
+def test_window_fits_small_screens():
+    """A janela encolhe até telas pequenas sem que o cabeçalho ou o Desempenho a impeçam."""
+    from taskscope.ui.window import MainWindow
+    w = MainWindow()
+    w.show()
     QApplication.processEvents()
-    assert not w2.processes.side_btn.isChecked() and not w2.processes.side.isVisible()
-    w2.close()
+    assert w.minimumSizeHint().width() <= 1000
+    assert w.processes.head.minimumSizeHint().width() < w.processes.head._measure(False)
+    w.close()
+
+
+def test_default_geometry_uses_screen():
+    from PySide6.QtCore import QRect
+    from taskscope.ui.window import MainWindow
+    w = MainWindow()
+    for scr, expect_full in ((QRect(0, 0, 1920, 1040), False), (QRect(0, 0, 1366, 728), True)):
+        w._screen_rect = lambda r=scr: r
+        w._default_geometry()
+        assert w.width() <= scr.width() and w.height() <= scr.height()
+        if expect_full:
+            assert (w.width(), w.height()) == (scr.width(), scr.height())
+        else:
+            assert (w.width(), w.height()) == (MainWindow.DEFAULT_W, MainWindow.DEFAULT_H)
+    w.close()
 
 
 def test_diagnostics_dialog(win):

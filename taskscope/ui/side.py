@@ -285,6 +285,7 @@ class ProcessSide(QFrame):
             open_path(os.path.dirname(exe))
 
 
+SIDE_W = 330
 SIDE_MIN_ROOM = 1000   # largura mínima da aba para mostrar o painel sem espremer a lista
 
 
@@ -292,7 +293,11 @@ def fit_side(tab) -> None:
     """Mostra o painel se o usuário quer e se há espaço; senão esconde até a janela crescer."""
     from . import anim
     wanted = tab.side_btn.isChecked()
-    room = tab.width() >= SIDE_MIN_ROOM
-    anim.slide_width(tab.side, wanted and room, 330)
+    view = getattr(tab, "view", None)
+    need = SIDE_MIN_ROOM
+    if view is not None and hasattr(view, "required_width"):
+        need = max(need, view.required_width() + SIDE_W)    # a lista inteira cabe ao lado do painel
+    room = tab.width() >= need
+    anim.slide_width(tab.side, wanted and room, SIDE_W)
     tab.side_btn.setToolTip("" if room or not wanted else
                             "Painel oculto: aumente a janela para exibi-lo")

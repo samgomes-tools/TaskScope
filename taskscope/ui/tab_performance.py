@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from PySide6.QtCore import QSettings, QSize, Qt
-from PySide6.QtWidgets import (QButtonGroup, QMenu, QFrame, QGridLayout, QHBoxLayout, QLabel, QListWidget,
+from PySide6.QtWidgets import (QBoxLayout, QButtonGroup, QMenu, QFrame, QGridLayout, QHBoxLayout, QLabel, QListWidget,
                                QListWidgetItem, QPushButton, QScrollArea, QSizePolicy,
                                QStackedWidget, QVBoxLayout, QWidget)
 
@@ -107,8 +107,9 @@ class DevicePage(QWidget):
         self.graphs_lay = QVBoxLayout()
         self.graphs_lay.setSpacing(8)
         outer.addLayout(self.graphs_lay, 1)
-        bottom = QHBoxLayout()
+        bottom = QBoxLayout(QBoxLayout.LeftToRight)     # vira coluna quando a página fica estreita
         bottom.setSpacing(30)
+        self.bottom = bottom
         self.stats = QGridLayout()
         self.stats.setHorizontalSpacing(28)
         self.stats.setVerticalSpacing(2)
@@ -129,6 +130,33 @@ class DevicePage(QWidget):
         self._stats: dict[str, QLabel] = {}
         self._kv: dict[str, QLabel] = {}
         self.boxes: list[GraphBox] = []
+
+    def _arrange(self) -> None:
+        """Estatísticas e cartão lado a lado; um embaixo do outro se não couberem (layout responsivo)."""
+        m = self.layout().contentsMargins()
+        need = self.stats.sizeHint().width() + self.bottom.spacing() + self.info_card.sizeHint().width()
+        side = self.width() - m.left() - m.right() >= need
+        want = QBoxLayout.LeftToRight if side else QBoxLayout.TopToBottom
+        if self.bottom.direction() != want:
+            self.bottom.setDirection(want)
+            self.bottom.setSpacing(30 if side else 12)
+            self.bottom.setAlignment(self.info_card, Qt.AlignTop | (Qt.AlignRight if side else Qt.AlignLeft))
+
+    def minimumSizeHint(self):                     # noqa: N802 (API do Qt)
+        """Mínimo = a parte mais larga (estatísticas, cartão, gráficos), não estatísticas + cartão."""
+        from PySide6.QtCore import QSize
+        m = self.layout().contentsMargins()
+        w = max(self.stats.minimumSize().width(), self.info_card.minimumWidth(),
+                self.graphs_lay.minimumSize().width(), self.tools.minimumSize().width())
+        return QSize(w + m.left() + m.right(), super().minimumSizeHint().height())
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        self._arrange()
+
+    def showEvent(self, e):
+        super().showEvent(e)
+        self._arrange()
 
     def add_graph(self, graph: Graph, title: str, top_right: str = "100%", stretch: int = 3) -> GraphBox:
         b = GraphBox(graph, title, top_right)

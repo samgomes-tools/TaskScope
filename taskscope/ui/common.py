@@ -101,12 +101,51 @@ class PageHeader(QFrame):
             if hasattr(b, "set_compact") and not b.icon().isNull():
                 b.set_compact(on)
 
+    def _measure(self, compact: bool) -> int:
+        """Largura do cabeçalho com botões só de ícone (compact) ou com texto.
+
+        Somada item a item a partir das fontes, sem depender do cache de tamanhos do layout."""
+        def lay_w(lay) -> int:
+            total, n = 0, 0
+            for i in range(lay.count()):
+                it = lay.itemAt(i)
+                w = it.widget()
+                if w is not None:
+                    if w.isHidden():
+                        continue
+                    if isinstance(w, QPushButton) and hasattr(w, "full_text") and not w.icon().isNull():
+                        if not getattr(w, "_compact", False):        # tamanho real com texto e só ícone
+                            w._full_w = w.sizeHint().width()
+                        if compact or not w.full_text():
+                            bw = w.iconSize().width() + 26
+                        else:
+                            bw = getattr(w, "_full_w", 0) or (w.iconSize().width() + 34 +
+                                                              w.fontMetrics().horizontalAdvance(w.full_text()))
+                        total += bw
+                    elif isinstance(w, QPushButton):
+                        total += w.sizeHint().width()
+                    elif compact:
+                        total += max(w.minimumSizeHint().width(), w.minimumWidth(), 0)
+                    else:                                             # busca com a largura cheia
+                        mx = w.maximumWidth()
+                        total += mx if mx < 2000 else max(w.sizeHint().width(), w.minimumWidth(), 0)
+                elif it.layout() is not None:
+                    total += lay_w(it.layout())
+                elif it.spacerItem() is not None and not it.expandingDirections():
+                    total += it.spacerItem().sizeHint().width()
+                n += 1
+            m = lay.contentsMargins()
+            return total + max(0, n - 1) * max(0, lay.spacing()) + m.left() + m.right()
+        return lay_w(self.layout())
+
+    def minimumSizeHint(self):                     # noqa: N802 (API do Qt)
+        """Mínimo = versão compacta (só ícones): a janela encolhe sem nada ficar por cima de nada."""
+        from PySide6.QtCore import QSize
+        return QSize(self._measure(True), HEADER_H)
+
     def _fit(self) -> None:
-        if self.width() <= 0:
-            return
-        self._set_compact(False)
-        need = self.layout().sizeHint().width()
-        self._set_compact(need > self.width())
+        if self.width() > 0:
+            self._set_compact(self._measure(False) > self.width())
 
     def resizeEvent(self, e):
         super().resizeEvent(e)
