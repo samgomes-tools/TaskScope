@@ -92,7 +92,7 @@ def tick(n=1, dt=.4):
 traffic = subprocess.Popen("for i in $(seq 1 40); do curl -s -o /dev/null https://github.com; sleep 0.5; done",
                            shell=True)
 w.show_page(1); tick(30, .45)          # enche os gráficos
-w.show_page(0); tick(2)
+w.show_page(0); w.processes.side_btn.setChecked(False); tick(2)
 v = w.processes.view
 ff = [a for a in w.last.apps if a.name == "Firefox"][0]
 v.select_key(f"a{ff.root}"); tick(1)
