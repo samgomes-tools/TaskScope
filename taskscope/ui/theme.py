@@ -355,7 +355,10 @@ QToolTip {{ background: {BG_TOOLTIP}; color: {TEXT}; border: 1px solid {BORDER};
 
 /* ---------- Faixa de aviso (KMessageWidget) ---------- */
 #WarnBand {{ background: {warn_bg}; border: 1px solid {WARN}; border-radius: 6px; margin: 8px 12px; }}
+#WarnBand[kind="info"] {{ background: {rgba(ACCENT, 0.12)}; border-color: {ACCENT}; }}
 #WarnBand QLabel {{ color: {TEXT}; }}
+#WarnBand QPushButton#BandClose {{ background: transparent; border: none; border-radius: 4px; padding: 0; min-height: 0; }}
+#WarnBand QPushButton#BandClose:hover {{ background: {HOVER_BG}; }}
 QLabel#PageFooter {{ color: {TEXT_DIM}; background: {BG}; border-top: 1px solid {BORDER_SOFT};
     padding: 5px 14px; font-size: 9pt; }}
 

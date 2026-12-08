@@ -86,6 +86,24 @@ Em **Configurações → Aparência → Tema**:
 A troca vale na hora, sem reiniciar. Os ícones de apps vêm do tema de ícones do KDE (Breeze ou Breeze
 Escuro, acompanhando o tema).
 
+## Atualizações
+
+O TaskScope verifica sozinho se há uma versão nova nas
+[releases do GitHub](https://github.com/samgomes-tools/TaskScope/releases) (alguns segundos depois de
+abrir e, com o app aberto, a cada 12 h; no máximo uma consulta a cada 6 h). Quando há, aparece uma faixa
+no rodapé com **Ver novidades** e **Pular versão**.
+
+- **No AppImage**: o botão **Atualizar agora** baixa o novo AppImage, confere o SHA-256 publicado pelo
+  GitHub e o coloca **no mesmo caminho** do atual (atalhos e inicialização automática continuam
+  funcionando). Depois é só clicar em **Reiniciar agora**.
+- **Pelo código-fonte**: o aviso leva à página da release (atualize com `git pull`).
+
+Em **Configurações → Sobre** dá para verificar na hora ou desligar a verificação automática. Nenhum dado
+é enviado: é só uma consulta pública à API do GitHub.
+
+Para publicar uma versão: suba a versão em `taskscope/__init__.py`, gere o AppImage com `./build.sh` e crie
+uma release com a tag da versão (ex.: `1.7.0` ou `v1.7.0`) anexando o `.AppImage`.
+
 ## Permissões de administrador
 O TaskScope roda como usuário comum. Quando uma ação precisa de root (finalizar um processo de outro
 usuário, aumentar prioridade, mexer em serviços do sistema), ele abre **um** `pkexec` e o reaproveita

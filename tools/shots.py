@@ -1,5 +1,5 @@
 """Abre o TaskScope em modo offscreen e salva capturas de todas as páginas."""
-import os as _o; _o.environ.setdefault("TASKSCOPE_NO_ANIM", "1")
+import os as _o; _o.environ.setdefault("TASKSCOPE_NO_ANIM", "1"); _o.environ.setdefault("TASKSCOPE_NO_UPDATE", "1")
 import os, sys, time
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")

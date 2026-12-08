@@ -20,6 +20,7 @@ from .dialogs import AffinityDialog, ProcessProperties, RunTaskDialog
 from .tab_others import DetailsTab, ServicesTab, StartupTab, UsersTab
 from .tab_performance import PerformanceTab
 from .tab_processes import ProcessesTab
+from . import update as UPD
 
 SPEEDS = [("Alta (0,5 s)", 0.5), ("Normal (1 s)", 1.0), ("Baixa (4 s)", 4.0), ("Pausada", 0.0)]
 PAGES = [("processes", "Processos"), ("performance", "Desempenho"),
@@ -220,8 +221,69 @@ class SettingsTab(QWidget):
         hint.setWordWrap(True)
         hint.setProperty("kind", "dim")
         al.addWidget(hint)
+        sep = QFrame()
+        sep.setObjectName("SideSep")
+        sep.setFixedHeight(1)
+        sep.setStyleSheet(f"background: {T.BORDER_SOFT};")
+        al.addSpacing(4)
+        al.addWidget(sep)
+        al.addSpacing(4)
+        urow = QHBoxLayout()
+        urow.setSpacing(10)
+        self.update_status = QLabel("")
+        self.update_status.setWordWrap(True)
+        urow.addWidget(self.update_status, 1)
+        self.update_btn = button("Verificar atualizações", "", "refresh")
+        self.update_btn.clicked.connect(self._check_updates)
+        urow.addWidget(self.update_btn)
+        al.addLayout(urow)
+        self.auto_update = QCheckBox("Verificar atualizações automaticamente no GitHub")
+        self.auto_update.setChecked(UPD.UpdateManager.auto_enabled())
+        self.auto_update.setEnabled(not UPD.disabled_by_env())
+        self.auto_update.toggled.connect(self._toggle_auto_update)
+        al.addWidget(self.auto_update)
+        self._update_found = None
+        self._show_last_check()
         lay.addWidget(about)
         lay.addStretch(1)
+
+    # -------- atualizações
+    def _show_last_check(self) -> None:
+        t = UPD.UpdateManager.last_check()
+        when = time.strftime("%d/%m/%Y %H:%M", time.localtime(t)) if t else "nunca"
+        self.update_status.setText(f"<span style='color:{T.TEXT_DIM}'>Última verificação: {when}</span>")
+
+    def _check_updates(self) -> None:
+        if self._update_found is not None:
+            UPD.show_update_dialog(self.win, self._update_found, self.win.updates)
+            return
+        self.update_btn.setEnabled(False)
+        self.update_status.setText("Verificando no GitHub…")
+        self.win.updates.check(manual=True)
+
+    def _toggle_auto_update(self, on: bool) -> None:
+        UPD.UpdateManager.set_auto(on)
+        if on:
+            self.win.updates.start_auto()
+        else:
+            self.win.updates.timer.stop()
+
+    def on_update_found(self, rel) -> None:
+        self._update_found = rel
+        self.update_btn.setEnabled(True)
+        self.update_btn.setText(f"Atualizar para {rel.version}")
+        self.update_status.setText(f"<b style='color:{T.ACCENT}'>Nova versão disponível: {rel.version}</b>")
+
+    def on_up_to_date(self, rel) -> None:
+        self._update_found = None
+        self.update_btn.setEnabled(True)
+        self.update_btn.setText("Verificar atualizações")
+        self.update_status.setText(f"<span style='color:{T.GREEN}'>✓</span> Você está usando a versão mais recente "
+                                   f"({__version__}).")
+
+    def on_update_failed(self, msg: str) -> None:
+        self.update_btn.setEnabled(True)
+        self.update_status.setText(f"<span style='color:{T.WARN}'>Não foi possível verificar:</span> {msg}")
 
     def _set(self, attr, value):
         setattr(self.win.settings, attr, value)
@@ -261,6 +323,8 @@ class MainWindow(QMainWindow):
         root.addLayout(right, 1)
         self.stack = anim.AnimatedStack()
         right.addWidget(self.stack, 1)
+        self.update_band = WarnBand(kind="info", closable=True)
+        right.addWidget(self.update_band)
         self.pause_band = WarnBand()
         right.addWidget(self.pause_band)
 
@@ -291,6 +355,13 @@ class MainWindow(QMainWindow):
 
         self._shortcuts()
         QTimer.singleShot(1500, self.check_diagnostics)
+        self.updates = UPD.manager()
+        self.updates.found.connect(self.on_update_found)
+        self.updates.up_to_date.connect(self.settings_tab.on_up_to_date)
+        self.updates.failed.connect(self.settings_tab.on_update_failed)
+        if self.updates.pending() is not None:
+            QTimer.singleShot(0, lambda: self.on_update_found(self.updates.pending(), auto=True))
+        self.updates.start_auto()
         s = QSettings()
         geo = s.value("geometry")
         if geo is not None:
@@ -604,6 +675,19 @@ class MainWindow(QMainWindow):
         for p in self.pages:
             if hasattr(p, "view"):
                 p.view.model_.layoutChanged.emit()
+
+    # ------------------------------------------------------------------ atualizações (GitHub)
+    def on_update_found(self, rel, auto: bool | None = None) -> None:
+        manual = self.updates.last_manual if auto is None else (not auto)
+        self.settings_tab.on_update_found(rel)
+        if manual:
+            self.update_band.dismiss()
+            UPD.show_update_dialog(self, rel, self.updates)
+            return
+        self.update_band.show_message(
+            f"<b>TaskScope {rel.version}</b> está disponível no GitHub (você usa a {__version__}).",
+            "Ver novidades", lambda: (self.update_band.dismiss(), UPD.show_update_dialog(self, rel, self.updates)),
+            "Pular versão", lambda: (UPD.UpdateManager.skip(rel.version), self.update_band.dismiss()))
 
     def set_theme(self, mode: str) -> None:
         """Troca o tema: aplica a paleta e recria a janela (as cores ficam embutidas em ícones e gráficos)."""

@@ -144,40 +144,67 @@ def footer(text: str = "") -> QLabel:
 
 
 class WarnBand(QFrame):
-    """Faixa de aviso no estilo do KMessageWidget do KDE (contorno na cor de aviso, botão à direita).
+    """Faixa de mensagem no estilo do KMessageWidget do KDE (contorno colorido, botões à direita).
 
-    Aparece e some deslizando, como no Plasma 6."""
+    kind "warn" (aviso, laranja) ou "info" (cor de destaque). Aparece e some deslizando, como no Plasma 6."""
 
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, kind: str = "warn", closable: bool = False):
         super().__init__(parent)
         self.setObjectName("WarnBand")
+        self.setProperty("kind", kind)
+        self.kind = kind
         lay = QHBoxLayout(self)
         lay.setContentsMargins(12, 6, 8, 6)
         lay.setSpacing(10)
         self.icon = QLabel()
-        self.icon.setPixmap(icons.icon("info", T.WARN, 18).pixmap(18, 18))
         lay.addWidget(self.icon, 0, Qt.AlignVCenter)
         self.label = QLabel("")
         self.label.setWordWrap(True)
         lay.addWidget(self.label, 1)
-        self.button = btn("", "green")
+        self.button2 = btn("", "")
+        self.button2.hide()
+        lay.addWidget(self.button2)
+        self.button = btn("", "green" if kind == "warn" else "blue")
         lay.addWidget(self.button)
+        self.close_btn = QPushButton()
+        self.close_btn.setObjectName("BandClose")
+        self.close_btn.setToolTip("Fechar")
+        self.close_btn.setFixedSize(28, 28)
+        self.close_btn.setFlat(True)
+        self.close_btn.clicked.connect(self.dismiss)
+        self.close_btn.setVisible(closable)
+        lay.addWidget(self.close_btn, 0, Qt.AlignVCenter)
         self._slot = None
+        self._slot2 = None
+        self._paint_icons()
         self.hide()
 
-    def show_message(self, text: str, button_text: str = "", slot=None) -> None:
-        from . import anim
-        self.label.setText(text)
-        if self._slot:
+    def _paint_icons(self) -> None:
+        color = T.WARN if self.kind == "warn" else T.ACCENT
+        self.icon.setPixmap(icons.icon("info", color, 18).pixmap(18, 18))
+        self.close_btn.setIcon(icons.icon("end", T.TEXT_DIM, 16))
+
+    @staticmethod
+    def _rebind(button, old, new):
+        if old:
             try:
-                self.button.clicked.disconnect(self._slot)
+                button.clicked.disconnect(old)
             except (RuntimeError, TypeError):
                 pass
-        self._slot = slot
+        if new:
+            button.clicked.connect(new)
+        return new
+
+    def show_message(self, text: str, button_text: str = "", slot=None,
+                     button2_text: str = "", slot2=None) -> None:
+        from . import anim
+        self.label.setText(text)
         self.button.setVisible(bool(button_text))
         self.button.setText(button_text)
-        if slot:
-            self.button.clicked.connect(slot)
+        self._slot = self._rebind(self.button, self._slot, slot)
+        self.button2.setVisible(bool(button2_text))
+        self.button2.setText(button2_text)
+        self._slot2 = self._rebind(self.button2, self._slot2, slot2)
         anim.slide_height(self, True)
 
     def dismiss(self) -> None:
