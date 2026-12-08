@@ -20,6 +20,9 @@ class Button(QPushButton):
 
     def __init__(self, text: str = "", parent=None):
         super().__init__(parent)
+        self._full = ""
+        self._compact = False
+        self._auto_tip = False
         self.setText(text)
 
     def setText(self, text: str) -> None:       # noqa: N802 (API do Qt)
@@ -30,7 +33,30 @@ class Button(QPushButton):
             self.setProperty("icon_role", role)
             self.refresh_icon()
             text = rest
+        self._full = text
+        if self._compact:
+            if self._auto_tip or not self.toolTip():
+                super().setToolTip(text)
+                self._auto_tip = True
+            text = ""
         super().setText(text)
+
+    def full_text(self) -> str:
+        return self._full
+
+    def set_compact(self, on: bool) -> None:
+        """Só o ícone (o texto vira dica), para cabeçalhos estreitos."""
+        if on == self._compact:
+            return
+        self._compact = on
+        if not on and self._auto_tip:
+            super().setToolTip("")
+            self._auto_tip = False
+        self.setText(self._full)
+
+    def setToolTip(self, tip: str) -> None:     # noqa: N802
+        self._auto_tip = False
+        super().setToolTip(tip)
 
     def refresh_icon(self) -> None:
         from . import icons

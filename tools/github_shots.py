@@ -6,6 +6,7 @@ Roda em modo offscreen, com GPU, temperatura da CPU, serviços e sessão SIMULAD
 até numa máquina sem esses recursos). Os apps de demonstração (firefox, dolphin...) eram processos
 falsos criados em /tmp/demo/bin; ajuste HIDE/REAL abaixo ao seu ambiente, ou rode com seus apps reais.
 """
+import os as _o; _o.environ.setdefault("TASKSCOPE_NO_ANIM", "1")
 import sys, time, os, math, subprocess
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 os.environ["QT_QPA_PLATFORM"] = "offscreen"

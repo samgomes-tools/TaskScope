@@ -205,16 +205,20 @@ class PerformanceTab(QWidget):
         super().__init__()
         self.win = win
         self.cpu_info = win.sampler.cpu
-        lay = QHBoxLayout(self)
+        from .common import page
+        self.head, content = page(self, "Desempenho")
+        lay = QHBoxLayout()
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(0)
+        content.addLayout(lay, 1)
         self.list = QListWidget()
         self.list.setFixedWidth(270)
         self.list.setObjectName("DeviceList")
         lay.addWidget(self.list)
-        self.stack = QStackedWidget()
+        from .anim import AnimatedStack
+        self.stack = AnimatedStack(dx=20)
         lay.addWidget(self.stack, 1)
-        self.list.currentRowChanged.connect(self.stack.setCurrentIndex)
+        self.list.currentRowChanged.connect(lambda r: self.stack.set_index(r) if r >= 0 else None)
         self.devices: dict[str, tuple[DeviceItem, DevicePage, QListWidgetItem]] = {}
         self.order: list[str] = []
         self._build_cpu()

@@ -332,28 +332,32 @@ QMainWindow, QDialog {{ background: {BG}; }}
 QLabel {{ background: transparent; }}
 QToolTip {{ background: {BG_TOOLTIP}; color: {TEXT}; border: 1px solid {BORDER}; border-radius: 4px; padding: 5px 8px; }}
 
-/* ---------- Cabeçalho (cor "Header" do KDE) ---------- */
-#Header {{ background: {BG_HEAD}; border-bottom: 1px solid {BORDER}; }}
-#Header QLabel#AppName {{ color: {TEXT}; font-size: 12pt; font-weight: 600; }}
-#Header QLabel#AppTag {{ color: {TEXT_DIM}; font-size: 9pt; }}
-
-/* ---------- Barra lateral (como no Monitor do sistema / Configurações do Plasma) ---------- */
-#SideBar {{ background: {BG}; border-right: 1px solid {BORDER}; }}
-#SideBar QPushButton {{ background: transparent; color: {TEXT}; text-align: left; border: 1px solid transparent;
-    border-radius: 5px; padding: 0 10px; min-height: 36px; font-size: 10pt; font-weight: 400; }}
-#SideBar QPushButton:hover {{ background: {HOVER_BG}; border-color: {rgba(ACCENT, 0.5)}; }}
-#SideBar QPushButton:checked {{ background: {ACCENT}; color: {ON_ACCENT}; border-color: {ACCENT}; }}
-#SideBar QLabel#SideCaption {{ color: {TEXT_DIM}; font-size: 9pt; font-weight: 600; padding: 12px 10px 4px 10px; }}
-
-/* ---------- Barra de ferramentas da página ---------- */
-#Toolbar {{ background: {BG}; border-bottom: 1px solid {BORDER}; }}
-#Toolbar QLabel#PageTitle {{ color: {TEXT}; font-size: 14pt; font-weight: 400; }}
-#Toolbar QLabel#PageSub {{ color: {TEXT_DIM}; font-size: 9pt; }}
+/* ---------- Faixa de cabeçalho (cor "Header" do KDE, contínua como no Plasma 6) ---------- */
+#SideHead, #Toolbar {{ background: {BG_HEAD}; border: none; border-bottom: 1px solid {BORDER}; }}
+#SideHead QLabel#AppName {{ color: {TEXT}; font-size: 11.5pt; font-weight: 600; }}
+#Toolbar QLabel#PageTitle {{ color: {TEXT}; font-size: 13pt; font-weight: 400; }}
+#Toolbar QLabel#PageSub {{ color: {TEXT_DIM}; font-size: 8.5pt; }}
 #Toolbar QFrame#Sep {{ background: {BORDER}; max-width: 1px; min-width: 1px; }}
 
+/* ---------- Barra lateral (Kirigami / Configurações do sistema do Plasma 6) ---------- */
+#SideBar {{ background: {BG}; border-right: 1px solid {BORDER}; }}
+#SideBody {{ background: {BG}; }}
+#SideBar QPushButton {{ background: transparent; color: {TEXT}; text-align: left; border: 1px solid transparent;
+    border-radius: 6px; padding: 0 10px; min-height: 36px; font-size: 10pt; font-weight: 400; }}
+#SideBar QPushButton:hover {{ background: {HOVER_BG}; }}
+#SideBar QPushButton:checked {{ background: transparent; color: {TEXT}; border-color: transparent; }}
+#SideBar QPushButton:checked:hover {{ background: transparent; }}
+#SideBar QFrame#NavHighlight {{ background: {SEL_BG}; border: 1px solid {ACCENT}; border-radius: 6px; }}
+#SideBar QLabel#SideCaption {{ color: {TEXT_DIM}; font-size: 9pt; font-weight: 600; padding: 10px 10px 4px 10px; }}
+#SideBar QFrame#SideSep {{ background: {BORDER_SOFT}; margin: 0 4px; }}
+#SideBar QPushButton#DiagBtn[state="warn"] {{ color: {WARN}; }}
+#SideBar QPushButton#DiagBtn[state="error"] {{ color: {ERROR}; }}
+
 /* ---------- Faixa de aviso (KMessageWidget) ---------- */
-#WarnBand {{ background: {warn_bg}; border: 1px solid {WARN}; border-radius: 5px; margin: 8px 12px 0 12px; }}
+#WarnBand {{ background: {warn_bg}; border: 1px solid {WARN}; border-radius: 6px; margin: 8px 12px; }}
 #WarnBand QLabel {{ color: {TEXT}; }}
+QLabel#PageFooter {{ color: {TEXT_DIM}; background: {BG}; border-top: 1px solid {BORDER_SOFT};
+    padding: 5px 14px; font-size: 9pt; }}
 
 /* ---------- Campos ---------- */
 QLineEdit, QSpinBox, QComboBox, QPlainTextEdit, QTextEdit {{ background: {BG_INPUT}; color: {TEXT};
@@ -362,7 +366,7 @@ QLineEdit:hover, QSpinBox:hover, QComboBox:hover {{ border-color: {ACCENT}; }}
 QLineEdit:focus, QSpinBox:focus, QComboBox:focus, QPlainTextEdit:focus, QTextEdit:focus {{
     border: 1px solid {FOCUS}; }}
 QLineEdit:disabled, QComboBox:disabled {{ color: {TEXT_FAINT}; border-color: {BORDER_SOFT}; }}
-QLineEdit#Search {{ min-width: 320px; padding: 5px 10px; border-radius: 5px; }}
+QLineEdit#Search {{ padding: 4px 8px; border-radius: 6px; }}
 QComboBox {{ background: {BG_BUTTON}; padding-right: 26px; }}
 QComboBox::drop-down {{ border: none; width: 24px; subcontrol-origin: padding; subcontrol-position: top right; }}
 QComboBox::down-arrow {{ image: url({down}); width: 14px; height: 14px; }}
@@ -402,7 +406,8 @@ QPushButton[kind="side"] {{ min-height: 32px; padding: 0 8px; text-align: left; 
 
 /* ---------- Listas e tabelas ---------- */
 QTreeView, QTableView, QListWidget {{ background: {BG_PANEL}; alternate-background-color: {BG_ALT};
-    border: 1px solid {BORDER}; border-radius: 0; outline: none; }}
+    border: none; border-radius: 0; outline: none; }}
+QDialog QTreeView, QDialog QTableView, QDialog QListWidget {{ border: 1px solid {BORDER}; }}
 QTreeView, QTableView, QListWidget {{ font-size: {lp}pt; }}
 QTreeView::item, QTableView::item {{ padding: {4 if lp >= 11 else 3}px 4px; border: none; }}
 QTreeView::item:hover, QTableView::item:hover, QListWidget::item:hover {{ background: {HOVER_BG}; }}
@@ -451,13 +456,6 @@ QCheckBox::indicator:hover, QRadioButton::indicator:hover {{ border-color: {ACCE
 QCheckBox::indicator:checked {{ background: {ACCENT}; border: 1px solid {ACCENT}; image: url({check}); }}
 QRadioButton::indicator:checked {{ background: {ACCENT}; border: 1px solid {ACCENT}; }}
 
-/* ---------- Botões do cabeçalho ---------- */
-QPushButton#SettingsBtn, QPushButton#DiagBtn {{ background: transparent; color: {TEXT};
-    border: 1px solid transparent; min-height: 30px; padding: 0 10px; }}
-QPushButton#SettingsBtn:hover, QPushButton#DiagBtn:hover {{ background: {HOVER_BG}; border-color: {rgba(ACCENT, 0.6)}; }}
-QPushButton#SettingsBtn:checked {{ background: {SEL_BG}; border-color: {ACCENT}; }}
-QPushButton#DiagBtn[state="warn"] {{ background: {warn_bg}; color: {TEXT}; border-color: {WARN}; }}
-QPushButton#DiagBtn[state="error"] {{ background: {neg_bg}; color: {TEXT}; border-color: {ERROR}; }}
 QLineEdit#CommandLine {{ font-family: {mono}; font-size: 10pt; }}
 QCheckBox#DangerCheck {{ color: {DANGER_TEXT}; }}
 

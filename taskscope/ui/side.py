@@ -14,6 +14,7 @@ from ..core.util import fmt_bits, fmt_bytes, fmt_duration, fmt_pct, fmt_rate, op
 from . import icons
 from .common import confirm, show_errors
 from .kit import btn
+from . import anim
 from . import theme as T
 
 STATUS = {"running": "Em execução", "sleeping": "Em espera", "idle": "Ocioso", "stopped": "Suspenso",
@@ -191,7 +192,7 @@ class ProcessSide(QFrame):
         for name, pct, text in (("CPU", cpu, fmt_pct(cpu)),
                                 ("Memória", mem_pct, f"{fmt_bytes(mem)} ({fmt_pct(mem_pct)})")):
             bar, vl = self.bars[name]
-            bar.setValue(int(min(100.0, pct) * 10))
+            anim.set_bar(bar, int(min(100.0, pct) * 10))
             level = "high" if pct >= 90 else ""
             if bar.property("level") != level:
                 bar.setProperty("level", level)
@@ -289,8 +290,9 @@ SIDE_MIN_ROOM = 1000   # largura mínima da aba para mostrar o painel sem esprem
 
 def fit_side(tab) -> None:
     """Mostra o painel se o usuário quer e se há espaço; senão esconde até a janela crescer."""
+    from . import anim
     wanted = tab.side_btn.isChecked()
     room = tab.width() >= SIDE_MIN_ROOM
-    tab.side.setVisible(wanted and room)
+    anim.slide_width(tab.side, wanted and room, 330)
     tab.side_btn.setToolTip("" if room or not wanted else
                             "Painel oculto: aumente a janela para exibi-lo")

@@ -234,9 +234,15 @@ class Proxy(QSortFilterProxyModel):
         m: TreeModel = self.sourceModel()
         idx = m.index(row, 0, parent)
         n = m.node(idx)
+        # Só números: procura o PID exato (antes "12" achava também 112, 1203, linhas de comando...)
+        pid = int(self.text) if self.text.isdigit() else None
         while n is not None and n is not m.root:
-            if n.kind != "group" and self.text in (n.search or n.name.lower()):
-                return True
+            if n.kind != "group":
+                if pid is not None:
+                    if pid in n.pids or n.values.get("pid") == pid or self.text in n.name.lower():
+                        return True
+                elif self.text in (n.search or n.name.lower()):
+                    return True
             n = n.parent
         return False
 
@@ -305,6 +311,9 @@ class DataView(QTreeView):
             h.setSectionResizeMode(i, QHeaderView.Interactive)
         h.sectionResized.connect(self._on_section_resized)
         h.sortIndicatorChanged.connect(self._on_sort_changed)
+        # A barra de rolagem vertical aparece/some: reajusta o Nome para não surgir rolagem horizontal
+        from PySide6.QtCore import QTimer
+        self.verticalScrollBar().rangeChanged.connect(lambda *_: QTimer.singleShot(0, self._fit_name))
         h.setSortIndicator(self.sort_col, self.sort_order)
         self._first = True
 
@@ -395,7 +404,7 @@ class DataView(QTreeView):
             return
         self._fitting = True
         others = sum(self.columnWidth(i) for i in range(1, len(self.columns)) if not self.isColumnHidden(i))
-        self.setColumnWidth(0, max(self.NAME_MIN, self.viewport().width() - others))
+        self.setColumnWidth(0, max(self.NAME_MIN, self.viewport().width() - others - 1))
         self._fitting = False
 
     def auto_widths(self) -> None:
@@ -422,10 +431,15 @@ class DataView(QTreeView):
         t = self.proxy.text
         show = bool(t) and self.proxy.rowCount() == 0
         if show:
-            self.empty.setText(f"🔍\n\nNenhum resultado para “{t}”\n"
-                               "Tente outro nome, PID ou usuário.")
+            self.empty.setText(f"<p style='font-size:13pt'>Nenhum resultado para “{t}”</p>"
+                               "<p>Tente outro nome, PID ou usuário.</p>")
             self.empty.setGeometry(self.viewport().rect().adjusted(20, 40, -20, -20))
-        self.empty.setVisible(show)
+            if not self.empty.isVisible():
+                from . import anim
+                self.empty.setVisible(True)
+                anim.fade_in(self.empty)
+        else:
+            self.empty.setVisible(False)
 
     def save_columns(self) -> None:
         s = QSettings()

@@ -32,18 +32,24 @@ def set_button_icon(b: QPushButton, icon_name: str) -> None:
         b.refresh_icon()
 
 
+HEADER_H = 52    # altura comum do cabeçalho da página e do topo da barra lateral (uma faixa contínua)
+
+
 class PageHeader(QFrame):
-    """Barra de ferramentas da página: título à esquerda, botões "tool" à direita."""
+    """Cabeçalho da página no estilo do Plasma 6: título à esquerda, ações e busca à direita.
+
+    Quando falta espaço, os botões de ação mostram só o ícone (como a ActionToolBar do Kirigami)."""
 
     def __init__(self, title: str, subtitle: str = "", parent=None):
         super().__init__(parent)
         self.setObjectName("Toolbar")
-        self.setMinimumHeight(54)
+        self.setFixedHeight(HEADER_H)
         lay = QHBoxLayout(self)
-        lay.setContentsMargins(18, 6, 12, 6)
+        lay.setContentsMargins(18, 0, 10, 0)
         lay.setSpacing(4)
         col = QVBoxLayout()
         col.setSpacing(0)
+        col.addStretch(1)
         self.title = QLabel(title)
         self.title.setObjectName("PageTitle")
         col.addWidget(self.title)
@@ -51,15 +57,23 @@ class PageHeader(QFrame):
         self.sub.setObjectName("PageSub")
         self.sub.setVisible(bool(subtitle))
         col.addWidget(self.sub)
+        col.addStretch(1)
         lay.addLayout(col)
         lay.addStretch(1)
         self.actions_lay = QHBoxLayout()
         self.actions_lay.setSpacing(2)
         lay.addLayout(self.actions_lay)
+        self.search_lay = QHBoxLayout()
+        self.search_lay.setContentsMargins(8, 0, 0, 0)
+        lay.addLayout(self.search_lay)
+        self._buttons: list[QPushButton] = []
+        self._compact = False
 
     def add(self, w: QWidget) -> QWidget:
-        if isinstance(w, QPushButton) and not w.property("kind"):
-            w.setProperty("kind", "tool")
+        if isinstance(w, QPushButton):
+            if not w.property("kind"):
+                w.setProperty("kind", "tool")
+            self._buttons.append(w)
         self.actions_lay.addWidget(w)
         return w
 
@@ -71,9 +85,36 @@ class PageHeader(QFrame):
         self.actions_lay.addWidget(f)
         self.actions_lay.addSpacing(6)
 
+    def set_search(self, w: QWidget | None) -> None:
+        """Coloca o campo de busca (único, da janela) neste cabeçalho."""
+        if w is not None:
+            self.search_lay.addWidget(w)
+            w.show()
+        self._fit()
 
-def page(widget: QWidget, title: str, subtitle: str = ""):
-    """Monta a página: barra de ferramentas no topo e área de conteúdo com margens."""
+    # ------------------------------------------------------------ só ícones quando falta espaço
+    def _set_compact(self, on: bool) -> None:
+        if on == self._compact:
+            return
+        self._compact = on
+        for b in self._buttons:
+            if hasattr(b, "set_compact") and not b.icon().isNull():
+                b.set_compact(on)
+
+    def _fit(self) -> None:
+        if self.width() <= 0:
+            return
+        self._set_compact(False)
+        need = self.layout().sizeHint().width()
+        self._set_compact(need > self.width())
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        self._fit()
+
+
+def page(widget: QWidget, title: str, subtitle: str = "", margins: bool = False):
+    """Monta a página: cabeçalho no topo e conteúdo de ponta a ponta (listas sem moldura, Plasma 6)."""
     outer = QVBoxLayout(widget)
     outer.setContentsMargins(0, 0, 0, 0)
     outer.setSpacing(0)
@@ -85,17 +126,27 @@ def page(widget: QWidget, title: str, subtitle: str = ""):
     body.setContentsMargins(0, 0, 0, 0)
     body.setSpacing(0)
     content = QVBoxLayout()
-    content.setContentsMargins(14, 12, 14, 10)
-    content.setSpacing(8)
+    content.setContentsMargins(*((16, 12, 16, 10) if margins else (0, 0, 0, 0)))
+    content.setSpacing(8 if margins else 0)
     body.addLayout(content, 1)
     outer.addLayout(body, 1)
     widget.band = band
     widget.body_row = body
+    widget.head = head
     return head, content
 
 
+def footer(text: str = "") -> QLabel:
+    """Linha de status no pé da lista (contagem de itens etc.)."""
+    lab = QLabel(text)
+    lab.setObjectName("PageFooter")
+    return lab
+
+
 class WarnBand(QFrame):
-    """Faixa de aviso no estilo do KMessageWidget do KDE (contorno na cor de aviso, botão à direita)."""
+    """Faixa de aviso no estilo do KMessageWidget do KDE (contorno na cor de aviso, botão à direita).
+
+    Aparece e some deslizando, como no Plasma 6."""
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -105,7 +156,7 @@ class WarnBand(QFrame):
         lay.setSpacing(10)
         self.icon = QLabel()
         self.icon.setPixmap(icons.icon("info", T.WARN, 18).pixmap(18, 18))
-        lay.addWidget(self.icon, 0, Qt.AlignTop)
+        lay.addWidget(self.icon, 0, Qt.AlignVCenter)
         self.label = QLabel("")
         self.label.setWordWrap(True)
         lay.addWidget(self.label, 1)
@@ -115,6 +166,7 @@ class WarnBand(QFrame):
         self.hide()
 
     def show_message(self, text: str, button_text: str = "", slot=None) -> None:
+        from . import anim
         self.label.setText(text)
         if self._slot:
             try:
@@ -126,7 +178,11 @@ class WarnBand(QFrame):
         self.button.setText(button_text)
         if slot:
             self.button.clicked.connect(slot)
-        self.show()
+        anim.slide_height(self, True)
+
+    def dismiss(self) -> None:
+        from . import anim
+        anim.slide_height(self, False)
 
 
 def confirm(parent, title: str, text: str, ok: str = "Sim", danger: bool = False,

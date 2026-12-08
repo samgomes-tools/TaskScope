@@ -192,7 +192,7 @@ class ProcessesTab(QWidget):
         self.end_btn.setEnabled(bool(pids))
         self.eff_btn.setEnabled(bool(pids))
         txt = f"✕  Finalizar tarefa ({len(nodes)})" if len(nodes) > 1 else "✕  Finalizar tarefa"
-        if self.end_btn.text() != txt:
+        if self.end_btn.full_text() != txt[3:]:
             self.end_btn.setText(txt)
         key = (tuple(pids), label)
         if key != getattr(self, "_side_key", None):

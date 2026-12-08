@@ -48,14 +48,14 @@ class StartupTab(QWidget):
             Column("exec", "Comando", 280),
             Column("path", "Arquivo", 300, visible=False),
         ]
-        self.view = DataView(self.cols, "startup", tree=False)
+        self.view = DataView(self.cols, "startup", tree=False, stretch=True)
         self.view.setContextMenuPolicy(Qt.CustomContextMenu)
         self.view.customContextMenuRequested.connect(self._menu)
         self.view.selectionModel().selectionChanged.connect(self._buttons)
         self.view.doubleClicked.connect(lambda *_: self._toggle())
         lay.addWidget(self.view, 1)
         self.info = QLabel("")
-        self.info.setProperty("kind", "dim")
+        self.info.setObjectName("PageFooter")
         lay.addWidget(self.info)
         self._buttons()
 
@@ -315,7 +315,7 @@ class DetailsTab(QWidget):
             Column("exe", "Caminho", 260, visible=False),
             Column("cmd", "Linha de comando", 400),
         ]
-        self.view = DataView(self.cols, "details", tree=False)
+        self.view = DataView(self.cols, "details", tree=False, stretch=True)
         self.view.setContextMenuPolicy(Qt.CustomContextMenu)
         self.view.customContextMenuRequested.connect(self._menu)
         lay.addWidget(self.view, 1)
@@ -345,7 +345,7 @@ class DetailsTab(QWidget):
         key = tuple(pids)
         self.end_btn.setEnabled(bool(pids))
         txt = f"✕  Finalizar tarefa ({len(pids)})" if len(pids) > 1 else "✕  Finalizar tarefa"
-        if self.end_btn.text() != txt:
+        if self.end_btn.full_text() != txt[3:]:
             self.end_btn.setText(txt)
         if key == getattr(self, "_side_key", None):
             return
@@ -445,14 +445,14 @@ class ServicesTab(QWidget):
             Column("startup", "Tipo de inicialização", 150),
             Column("load", "Carregamento", 100, visible=False),
         ]
-        self.view = DataView(self.cols, "services", tree=False)
+        self.view = DataView(self.cols, "services", tree=False, stretch=True)
         self.view.setContextMenuPolicy(Qt.CustomContextMenu)
         self.view.customContextMenuRequested.connect(self._menu)
         self.view.selectionModel().selectionChanged.connect(self._buttons)
         self.view.doubleClicked.connect(lambda *_: self._status())
         lay.addWidget(self.view, 1)
         self.msg = QLabel("")
-        self.msg.setProperty("kind", "dim")
+        self.msg.setObjectName("PageFooter")
         lay.addWidget(self.msg)
         self.loader = None
         self.pending_select = None
@@ -490,7 +490,7 @@ class ServicesTab(QWidget):
         if err:
             self.band.show_message(err, "Tentar novamente", lambda: self.refresh(force=True))
         else:
-            self.band.hide()
+            self.band.dismiss()
         if self.pending_select:
             self.view.select_key(f"sv:{self.pending_select}")
             self.pending_select = None
