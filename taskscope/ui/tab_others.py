@@ -321,15 +321,14 @@ class DetailsTab(QWidget):
         lay.addWidget(self.view, 1)
         self.side = ProcessSide(win, show_details_button=False)
         self.body_row.addWidget(self.side)
-        # Painel de detalhes escondido por padrão; a escolha do usuário fica salva
-        self.side_btn.setChecked(QSettings().value("sidepanel/details", "false") == "true")
+        # Painel de detalhes sempre começa recolhido (abre pelo botão "Painel de detalhes")
+        self.side_btn.setChecked(False)
         self.side_btn.toggled.connect(self._toggle_side)
         fit_side(self)
         self.view.selectionModel().selectionChanged.connect(self._sel_changed)
         self.view.selectionChangedKeys.connect(self._sel_changed)
 
     def _toggle_side(self, on):
-        QSettings().setValue("sidepanel/details", "true" if on else "false")
         fit_side(self)
         if self.side.isVisible() and self.win.last:
             self._side_key = None

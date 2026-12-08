@@ -73,8 +73,8 @@ class ProcessesTab(QWidget):
         lay.addWidget(self.view, 1)
         self.side = ProcessSide(win)
         self.body_row.addWidget(self.side)
-        # Painel de detalhes escondido por padrão; a escolha do usuário fica salva
-        self.side_btn.setChecked(QSettings().value("sidepanel/processes", "false") == "true")
+        # Painel de detalhes sempre começa recolhido (abre pelo botão "Painel de detalhes")
+        self.side_btn.setChecked(False)
         self.side_btn.toggled.connect(self._toggle_side)
         fit_side(self)
         self.grouped = True
@@ -205,7 +205,6 @@ class ProcessesTab(QWidget):
                 self.side.update_snapshot(self.win.last)
 
     def _toggle_side(self, on):
-        QSettings().setValue("sidepanel/processes", "true" if on else "false")
         fit_side(self)
         if self.side.isVisible() and self.win.last:
             self._side_key = None

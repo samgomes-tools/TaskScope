@@ -315,7 +315,9 @@ def process_menu(win, pids: list[int], primary: int, label: str = "", is_group: 
         a.triggered.connect(lambda: win.goto_details(primary))
     unit, user = A.systemd_unit_of(primary)
     if unit:
-        a = m.addAction(icons.icon("services", BLUE, 16), f"Ir para o serviço ({unit})")
+        a = m.addAction(icons.icon("services", BLUE, 16), "Ir para serviço")
+        a.setToolTip(unit)              # nome completo só na dica (alguns são enormes)
+        m.setToolTipsVisible(True)
         a.triggered.connect(lambda: win.goto_service(unit, user))
     a = m.addAction(icons.icon("folder", T.TEXT, 16), "Abrir local do arquivo")
     a.setEnabled(bool(exe))

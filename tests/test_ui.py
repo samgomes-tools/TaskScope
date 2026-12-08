@@ -118,11 +118,16 @@ def test_side_panel_hidden_by_default():
     QApplication.processEvents()
     assert not w.processes.side_btn.isChecked() and not w.processes.side.isVisible()
     assert not w.details.side_btn.isChecked() and not w.details.side.isVisible()
-    w.processes.side_btn.setChecked(True)          # o usuário abre: fica salvo
+    w.processes.side_btn.setChecked(True)          # o usuário abre durante a sessão
     QApplication.processEvents()
     assert w.processes.side.isVisible()
-    assert s.value("sidepanel/processes") == "true"
     w.close()
+    w2 = MainWindow()                              # ao abrir de novo, volta recolhido
+    w2.resize(1600, 900)
+    w2.show()
+    QApplication.processEvents()
+    assert not w2.processes.side_btn.isChecked() and not w2.processes.side.isVisible()
+    w2.close()
 
 
 def test_diagnostics_dialog(win):

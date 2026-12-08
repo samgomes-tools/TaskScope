@@ -706,6 +706,8 @@ class MainWindow(QMainWindow):
         w.restoreGeometry(geo)
         w.showMaximized() if maximized else w.show()
         w.show_page(page_i)
+        w.processes.side_btn.setChecked(self.processes.side_btn.isChecked())   # mantém o painel como estava
+        w.details.side_btn.setChecked(self.details.side_btn.isChecked())
         _WINDOWS[:] = [w]
         self.close()
         self.deleteLater()
