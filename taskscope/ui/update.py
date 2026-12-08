@@ -153,7 +153,7 @@ class UpdateDialog(ScopeDialog):
 
     def __init__(self, parent, rel: U.Release, manager: UpdateManager | None = None):
         super().__init__("Atualização disponível",
-                         f"TaskScope {rel.version} já está no GitHub. Você usa a versão {__version__}.",
+                         f"TaskScope {rel.version} já está no GitHub. Você usa a versão {U.current_version()}.",
                          parent, 560)
         self.rel = rel
         self.manager = manager

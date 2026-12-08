@@ -279,7 +279,7 @@ class SettingsTab(QWidget):
         self.update_btn.setEnabled(True)
         self.update_btn.setText("Verificar atualizações")
         self.update_status.setText(f"<span style='color:{T.GREEN}'>✓</span> Você está usando a versão mais recente "
-                                   f"({__version__}).")
+                                   f"({UPD.U.current_version()}).")
 
     def on_update_failed(self, msg: str) -> None:
         self.update_btn.setEnabled(True)
@@ -685,7 +685,7 @@ class MainWindow(QMainWindow):
             UPD.show_update_dialog(self, rel, self.updates)
             return
         self.update_band.show_message(
-            f"<b>TaskScope {rel.version}</b> está disponível no GitHub (você usa a {__version__}).",
+            f"<b>TaskScope {rel.version}</b> está disponível no GitHub (você usa a {UPD.U.current_version()}).",
             "Ver novidades", lambda: (self.update_band.dismiss(), UPD.show_update_dialog(self, rel, self.updates)),
             "Pular versão", lambda: (UPD.UpdateManager.skip(rel.version), self.update_band.dismiss()))
 

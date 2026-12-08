@@ -10,6 +10,7 @@ import hashlib
 import json
 import os
 import re
+import ssl
 import tempfile
 import urllib.error
 import urllib.request
@@ -21,6 +22,11 @@ REPO = "samgomes-tools/TaskScope"
 API_LATEST = f"https://api.github.com/repos/{REPO}/releases/latest"
 RELEASES_PAGE = f"https://github.com/{REPO}/releases"
 TIMEOUT = 15
+
+
+def current_version() -> str:
+    """Versão em uso. TASKSCOPE_PRETEND_VERSION=1.0.0 finge uma versão antiga (para testar a atualização)."""
+    return os.environ.get("TASKSCOPE_PRETEND_VERSION") or __version__
 
 
 class UpdateError(Exception):
@@ -53,19 +59,44 @@ def parse_version(v: str) -> tuple[int, ...]:
     return tuple(parts)
 
 
-def is_newer(remote: str, local: str = __version__) -> bool:
-    r, l = parse_version(remote), parse_version(local)
+def is_newer(remote: str, local: str | None = None) -> bool:
+    r, l = parse_version(remote), parse_version(local or current_version())
     return bool(r) and r > l
 
 
 # ------------------------------------------------------------------ GitHub
+# Pacotes de certificados das distros (o OpenSSL embutido no AppImage pode procurar em outra pasta)
+_CA_FILES = ("/etc/ssl/certs/ca-certificates.crt",      # Arch, Debian, Ubuntu, Gentoo
+             "/etc/pki/tls/certs/ca-bundle.crt",        # Fedora, RHEL
+             "/etc/ssl/ca-bundle.pem",                  # openSUSE
+             "/etc/ssl/cert.pem",                       # Alpine, Void
+             "/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem")
+_ctx: ssl.SSLContext | None = None
+
+
+def _ssl_context() -> ssl.SSLContext:
+    global _ctx
+    if _ctx is None:
+        ctx = ssl.create_default_context()
+        if not os.environ.get("SSL_CERT_FILE"):
+            for path in _CA_FILES:
+                if os.path.isfile(path):
+                    try:
+                        ctx.load_verify_locations(cafile=path)
+                        break
+                    except (ssl.SSLError, OSError):
+                        continue
+        _ctx = ctx
+    return _ctx
+
+
 def _request(url: str, accept: str = "application/vnd.github+json"):
     req = urllib.request.Request(url, headers={
         "Accept": accept,
         "User-Agent": f"TaskScope/{__version__}",
         "X-GitHub-Api-Version": "2022-11-28",
     })
-    return urllib.request.urlopen(req, timeout=TIMEOUT)
+    return urllib.request.urlopen(req, timeout=TIMEOUT, context=_ssl_context())
 
 
 def _arch() -> str:
@@ -107,7 +138,11 @@ def fetch_latest() -> Release:
         if e.code in (403, 429):
             raise UpdateError("O GitHub limitou as consultas por enquanto. Tente de novo mais tarde.") from e
         raise UpdateError(f"O GitHub respondeu com erro {e.code}.") from e
-    except (urllib.error.URLError, TimeoutError, OSError) as e:
+    except urllib.error.URLError as e:
+        if isinstance(e.reason, ssl.SSLError):
+            raise UpdateError("Falha na conexão segura com o GitHub (certificados do sistema).") from e
+        raise UpdateError("Sem conexão com o GitHub. Verifique a internet.") from e
+    except (TimeoutError, OSError) as e:
         raise UpdateError("Sem conexão com o GitHub. Verifique a internet.") from e
     except ValueError as e:
         raise UpdateError("Resposta inválida do GitHub.") from e
